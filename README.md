@@ -26,7 +26,7 @@ A browser extension that adds pages, widgets and small tweaks to the [Liquid Bud
 
 <sub>All screenshots use a made-up demo budget (mid-November), shown with the Toolkit's Sunset theme unless noted.</sub>
 
-**Contents:** [Pacing](#pacing) · [FIRE Forecast](#fire-forecast) · [When can you stop working?](#when-can-you-stop-working) · [Goals](#goals) · [Right-panel widgets](#right-panel-widgets) · [Reports](#reports) · [Themes and display](#themes-and-display) · [Install](#install) · [API token](#setup-developer-api-token) · [Settings across computers](#settings-across-computers) · [Privacy](#privacy) · [How the numbers work](#how-the-numbers-work) · [Development](#development) · [Changelog](CHANGELOG.md)
+**Contents:** [Pacing](#pacing) · [FIRE Forecast](#fire-forecast) · [When can you stop working?](#when-can-you-stop-working) · [Monte Carlo](#monte-carlo) · [Goals](#goals) · [Right-panel widgets](#right-panel-widgets) · [Reports](#reports) · [Themes and display](#themes-and-display) · [Install](#install) · [API token](#setup-developer-api-token) · [Settings across computers](#settings-across-computers) · [Privacy](#privacy) · [How the numbers work](#how-the-numbers-work) · [Development](#development) · [Changelog](CHANGELOG.md)
 
 ## Pacing
 
@@ -122,6 +122,10 @@ The page sorts each invested account into a tier, then walks the months forward 
 - **The windfall, mortgage payoff and house sale** land on the dates already set under Selling and moving.
 - **"If you stopped today"** says what breaks, and whether it breaks because the money ran out or because it was locked up.
 - **Tiles** show what's reachable at any age, what waits for 55 and for 59½, the tightest point the reachable money gets to, and what's left at 100.
+- **Where new saving lands** follows Liquid Budget's own per-account monthly contributions, so a payroll deferral into an ORP is locked until 55 and money going to a brokerage isn't. **Extra saving goes to**, under Saving and spending, decides where anything above those contributions lands — a taxable account, a 457(b), a Roth, an employer plan, a traditional IRA or an HSA. The hint under it shows the resulting split across the three tiers.
+
+> [!TIP]
+> If you're short on the bridge between leaving and 59½, the lever is *which* account the money goes into, not how much you save. A governmental 457(b) is reachable at any age once you separate — no 55, no 59½ — which often makes redirecting payroll into it worth more than saving more in total. Set **Extra saving goes to** and watch the tiles, not the FI date: the FI date counts every dollar the same whatever account it sits in.
 
 Because the rule of 55 depends on your plan actually offering withdrawals after you separate, **The rule of 55 applies** under Stopping work decides which date leads. Tick it once your plan has confirmed and the headline uses it; untick it and the headline falls back to 59½ and says what confirming would be worth. The other date is listed beside it either way.
 
@@ -203,6 +207,31 @@ Two rows of three, then what counts as what:
 ![Accounts counted as invested, each with when you can reach it](docs/screenshots/fire-reach.png)
 
 **Reach** is guessed from the account's name — a governmental 457 at any age, an employer 401(k), 403(b) or ORP at 55, IRAs and the rest at 59½ — and the dropdown corrects it. It's the one thing "When can you stop working?" can't work out for itself, and it's worth a minute: a 457 sitting in the wrong tier moves the answer by years. Nothing else on the page uses it.
+
+## Monte Carlo
+
+The stop-working date assumes the market hands you the same real return every year. It never has. This page runs the **same three-pot plan** down thousands of paths drawn from real market history and reports how often it actually works.
+
+Most retirement Monte Carlos ask whether one pot of money outlives you. That is the wrong question before 59.5, because these plans break on **liquidity**, not arithmetic: the money you can reach runs dry while a fortune sits in accounts you are too young to touch. So every failure here is labelled by which of the two things went wrong — **ran out of money**, or **ran out of reach**. Only the second is fixable by changing which account you save into, and the page says plainly when that is what is happening.
+
+- **The odds for the date you'd leave** — the share of histories that get you to the end, with the two kinds of failure counted separately.
+- **How the odds change with when you leave** — every candidate date run down the *same* set of histories, so a gap between two dates is real and not sampling noise. The first date above 75%, 90% and 95% is called out.
+- **Where you could be, year by year** — a fan of the 10th to 90th percentile of net worth over the next 20 years, in today's dollars. A path that runs dry is drawn at zero from the month it fails, so the lower band reaching the floor is failure, not a dip.
+- **What you could actually spend** — solved two ways. Either *the most I can spend and still survive X% of histories*, or *the most I can spend and still leave $N at the end*. Set that second one to zero and it is "die with zero".
+
+> [!TIP]
+> Read "die with zero" at the **10th percentile**, not the median. Landing on zero in the middle path means half of all histories get there while you are still alive. At the 10th percentile it means even an unlucky run ends at zero — and that number turns out to be the same one you get by asking to survive 90% of histories, approached from the other direction.
+
+**Two ways to draw the market**, both from the same bundled table of annual returns, 1928 onwards:
+
+- **Sampled blocks of history** stitches random multi-year runs together. Blocks rather than single years, because what kills an early retirement is a bad *decade* at the start, and independent draws can never produce one.
+- **Every real start year** is FIRECalc's method: run the plan from 1928, then 1929, and so on. Far fewer samples, but every path really happened. Worth running as a check on whatever the random version claims.
+
+Returns and inflation are drawn from the **same year together**, so an inflationary decade arrives with the returns that came with it — the 1970s, where stocks, bonds and prices all went wrong at once, cannot be sampled away.
+
+Everything else — spending, saving, where it lands, the mortgage, the windfall, Social Security, health cover, withdrawal tax and the three access tiers — comes from **Assumptions** on the FIRE Forecast page. This page changes only what the market does.
+
+**The data is bundled, not fetched.** The extension makes no network calls, and a simulation you can't reproduce tomorrow is worth little. Sources: [Damodaran (NYU Stern)](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html) for stocks, 10-year Treasuries and T-bills, and the [Minneapolis Fed](https://www.minneapolisfed.org/about-us/monetary-policy/inflation-calculator/consumer-price-index-1913-) for CPI. `tests/market-history.test.js` checks the table still reproduces the published geometric means, the real returns, the volatility and the worst and best years on record, so a bad edit fails the suite rather than quietly skewing every simulation.
 
 ## Goals
 
@@ -366,7 +395,8 @@ Amounts stay in Liquid Budget's scale-4 integers (`123400` = $12.34) until they'
   - Weighting every dollar you hold gives a figure that moves with what you spend. A large purchase moves it only by the income that purchase genuinely used up, and how you spent the money — one payment or thirty — makes no difference at all.
   - The six bars are the last five month ends and today. They start a little under the lowest month rather than at zero, since six readings between 25 and 40 days would otherwise sit flat; it's a shape, and the tooltip has the numbers.
 - **FIRE Forecast / Retirement Horizon** project month by month in today's dollars. Each month, invested money grows at the real rate ((1 + return) ÷ (1 + inflation) − 1), and the month's saving is added: budget surplus, plus money saved outside the budget, plus loan payments once each loan is paid off. The target is a year of spending ÷ withdrawal rate (or your multiple), plus what it takes to clear the loans still in your spending, bridged to Social Security when an age and amount are set. Balances are the sum of each account's transactions dated up to today.
-- **When can you stop working?** runs a second, stricter projection. Invested accounts are split into three pots by when you can reach them (any age, 55, 59½), each divided into money that's taxed on the way out and money that isn't. For every candidate quit month it replays the plan: before that month, saving carries on and lands in the pots in the proportions they already hold; from that month, spending, loan payments, health premiums to Medicare and everything else are drawn from the pots that have opened, after-tax money first, with pre-tax withdrawals grossed up at your rate. A month fails the moment the open pots can't cover the draw, even when locked pots are full. The answer is the first month that reaches the horizon intact, and it's worked out twice — once with the rule of 55 and once without.
+- **Monte Carlo** reuses that same projection, one path at a time, with the single constant real return replaced by a sampled sequence of real annual returns. Nothing else changes: the same pots, the same unlock months, the same tax gross-up, the same windfall and house plan. A path fails exactly where the deterministic scan would, and it's called a reach failure rather than a money failure when there was still money in a pot that hadn't opened yet. Percentile bands are taken across paths month by month; the spending solver bisects on monthly spending, which only ever makes the outcome worse, so it converges. The random generator is seeded, so the same settings give the same answer every time.
+- **When can you stop working?** runs a second, stricter projection. Invested accounts are split into three pots by when you can reach them (any age, 55, 59½), each divided into money that's taxed on the way out and money that isn't. For every candidate quit month it replays the plan: before that month, saving carries on and lands where it actually goes — Liquid Budget's per-account monthly contributions decide the tier and the tax treatment, and anything saved above those follows **Extra saving goes to** (or, left unset, the same split); with no contributions recorded it falls back to the proportions the pots already hold; from that month, spending, loan payments, health premiums to Medicare and everything else are drawn from the pots that have opened, after-tax money first, with pre-tax withdrawals grossed up at your rate. A month fails the moment the open pots can't cover the draw, even when locked pots are full. The answer is the first month that reaches the horizon intact, and it's worked out twice — once with the rule of 55 and once without.
 - **Goals:** "Your plan" runs each bucket forward month by month. A month gets the bucket's quick assign, or what's already assigned to that month if that's more ($0 records count as not assigned yet), plus scheduled transactions in the bucket. The quick assign works like this: a fixed amount; top-off and minimum refill to the amount; a target is spread over the months to its date; nothing while snoozed; an end amount stops it once the bucket holds that much. Whatever of this month's quick assign isn't assigned yet lands in the first projected month. Transfers between budget accounts don't move bucket money, so scheduled transfers aren't added. "Last 12 months" is the average month-over-month change over the last 12 complete months, including archived buckets still in the goal. "Needed per month" counts from next month through the target month, net of scheduled transactions.
 
 ## Development

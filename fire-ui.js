@@ -19,9 +19,10 @@
 
   const PAGES = {
     fire: { hash: '#lbr-horizon', label: 'FIRE Forecast', setting: 'fireMenu' },
-    goals: { hash: '#lbr-goals', label: 'Goals', setting: 'goalsMenu' }
+    goals: { hash: '#lbr-goals', label: 'Goals', setting: 'goalsMenu' },
+    monte: { hash: '#lbr-monte', label: 'Monte Carlo', setting: 'monteMenu' }
   };
-  const toggles = { fireMenu: true, goalsMenu: true };
+  const toggles = { fireMenu: true, goalsMenu: true, monteMenu: true };
   // Days of Buffer settings are the Toolkit's own (shared with the widget).
   const buffer = { bufferDays: 90, bufferIncludeCards: false, bufferGroup: 'Liquid', bufferCardsGroup: 'Credit Cards' };
 
@@ -139,6 +140,14 @@
     cands.forEach((i, k) => { if (k % step === 0) xl.append(svgEl('text', { x: x(i), y: H - 10, 'text-anchor': 'middle' }, document.createTextNode(cfg.xLabel(i)))); });
     svg.append(xl);
     if (cfg.bands) for (const b of cfg.bands) svg.append(svgEl('rect', { x: x(b.from), y: P.t, width: Math.max(0, x(b.to) - x(b.from)), height: H - P.t - P.b, fill: b.color, opacity: b.opacity || .08 }));
+    // Filled ribbons between two percentile lines — the fan on the Monte Carlo page.
+    if (cfg.fan) for (const f of cfg.fan) {
+      const cap = v => y(Math.min(Math.max(v, 0), ymaxT * 1.2));
+      let up = '', down = '';
+      for (let i = 0; i < n; i++) up += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + cap(f.hi[i]).toFixed(1);
+      for (let i = n - 1; i >= 0; i--) down += 'L' + x(i).toFixed(1) + ' ' + cap(f.lo[i]).toFixed(1);
+      svg.append(svgEl('path', { d: up + down + 'Z', fill: f.color, opacity: f.opacity || .14, stroke: 'none' }));
+    }
     for (const s of cfg.series) {
       let d = '', started = false;
       s.values.forEach((v, i) => { if (!isFinite(v)) { started = false; return; } d += (started ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(Math.min(v, ymaxT * 1.2)).toFixed(1); started = true; });
@@ -313,6 +322,12 @@
     sel.addEventListener('change', () => update({ [key]: sel.value === '' ? null : Number(sel.value) }));
     return el('div', { class: 'lbr-field' }, [el('div', null, [el('label', { text: label }), hint ? el('div', { class: 'lbr-hint', html: hint }) : null]), el('div', { class: 'lbr-input-wrap' }, [sel])]);
   };
+  const pickField = (label, key, choices, hint) => { // choices: [[value, text], …]; '' is null
+    const sel = el('select', { class: 'lbr-input' });
+    for (const [v, text] of choices) { const o = el('option', { value: v, text }); if ((state.settings[key] || '') === v) o.selected = true; sel.append(o); }
+    sel.addEventListener('change', () => update({ [key]: sel.value === '' ? null : sel.value }));
+    return el('div', { class: 'lbr-field' }, [el('div', null, [el('label', { text: label }), hint ? el('div', { class: 'lbr-hint', html: hint }) : null]), el('div', { class: 'lbr-input-wrap' }, [sel])]);
+  };
   const toggle = (label, key) => {
     const inp = el('input', { type: 'checkbox' }); inp.checked = !!state.settings[key];
     inp.addEventListener('change', () => update({ [key]: inp.checked }));
@@ -341,6 +356,7 @@
     root.innerHTML = '';
     if (globalThis.__lbrOpenAssumptions && state.settings) { globalThis.__lbrOpenAssumptions = false; if (!state.settings.assumptionsOpen) { state.settings.assumptionsOpen = true; store.set(state.budgetId, state.settings); } }
     if (page === 'goals') return settle(renderGoalsPage(root), keep);
+    if (page === 'monte') return settle(renderMontePage(root), keep);
     const header = el('div', { class: 'lbr-header' }, [
       el('h1', { text: 'FIRE Forecast' }),
       el('div', { class: 'lbr-header-right' }, [
@@ -490,6 +506,26 @@
     return sel;
   }
 
+  // Where this month's saving lands, and what that means for reaching it early.
+  // Only "When can you stop working?" uses it — the FI date counts every dollar
+  // the same whatever account it sits in.
+  function savingSplitHint(m) {
+    const t = m.savingByTier, mix = m.savingMix || [];
+    if (!mix.length) {
+      return `Liquid Budget has no monthly contributions set for the accounts below, so new saving is assumed to land in the same proportions as today's balances. Pick a destination to say where it really goes.`;
+    }
+    const total = t.now + t.r55 + t.a59;
+    const share = v => total > 0 ? `${money(v)} <span class="lbr-muted">(${Math.round((v / total) * 100)}%)</span>` : money(v);
+    const extra = mix.find(c => c.extra);
+    const lead = m.contribTotal > 0
+      ? `Liquid Budget's own per-account contributions (<b class="lbr-fg">${money(m.contribTotal)}</b>/mo) go where they're set.`
+      : '';
+    const rest = extra
+      ? ` The remaining <b class="lbr-fg">${money(extra.amount)}</b>/mo goes to ${extra.name}.`
+      : ` Anything saved above that follows the same split.`;
+    return `${lead}${rest}<br>Of <b class="lbr-fg">${money(total)}</b>/mo saved: ${share(t.now)} reachable at any age, ${share(t.r55)} at 55, ${share(t.a59)} at 59½. Only "When can you stop working?" uses this — your FI date counts every dollar the same.`;
+  }
+
   // ── Assumptions
   function assumptionsCard(m, s) {
     const body = el('div', { class: 'lbr-card-body' });
@@ -504,6 +540,15 @@
     ]));
     g.append(col('Saving and spending', [
       numField('Saved outside the budget', 'outsideMonthly', '/mo', `Payroll contributions, employer match, etc. Blank = <b class="lbr-fg">${money(m.autoOutside)}</b>/mo from Liquid Budget's asset projection contributions for the accounts counted below.`, { nullable: true, placeholder: Math.round(m.autoOutside) }),
+      pickField('Extra saving goes to', 'extraSavingTo', [
+        ['', 'The same mix as above'],
+        ['taxable', 'A taxable brokerage or savings'],
+        ['p457', 'A 457(b)'],
+        ['roth', 'A Roth IRA'],
+        ['employer', 'A 401(k), 403(b) or ORP'],
+        ['ira', 'A traditional IRA'],
+        ['hsa', 'An HSA'],
+      ], savingSplitHint(m)),
       el('div', { class: 'lbr-field' }, [el('div', null, [toggle('Count budget surplus as invested', 'surplusInvested'), el('div', { class: 'lbr-hint', html: `Inflow − all spending = <b class="lbr-fg">${money(m.budgetSaving)}</b>/mo over the last ${m.N} months.` })])]),
       el('div', { class: 'lbr-field' }, [el('div', null, [toggle('Redirect loan payments to savings once paid off', 'debtAware'), el('div', { class: 'lbr-hint', text: 'Spending counted for FI drops, and saving rises, when each debt below is paid off.' })])]),
       el('div', { class: 'lbr-field' }, [el('label', { text: 'Months of history' }), seg([6, 12, 24].map(v => ({ label: v + ' mo', value: v })), s.avgMonths, v => update({ avgMonths: v }))]),
@@ -1147,7 +1192,285 @@
   const ACTIVE_CLS = 'bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground';
   const INACTIVE_CLS = 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground';
 
+  const MONTE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="8.5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="8.5" cy="15.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/></svg>';
   const GOAL_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
+
+  // ───────────────────────────── Monte Carlo ─────────────────────────────
+  // The deterministic scan answers "when does this work if markets behave?".
+  // This page answers "how often does it work if they behave the way they
+  // actually have?" — and, when it fails, whether it failed because the money
+  // ran out or because the money you could reach ran out. Those are different
+  // problems with different fixes, and only the second one is fixable by
+  // changing which account you save into.
+
+  const MC = globalThis.LBTMonte;
+  const MKT = globalThis.LBTMarket;
+
+  function mcOpts(s) {
+    return {
+      mode: s.mcMode || 'bootstrap',
+      paths: clamp(Number(s.mcPaths) || 2000, 100, 20000),
+      blockYears: clamp(Number(s.mcBlockYears) || 5, 1, 20),
+      mix: { stocks: Number(s.mcStocks) || 0, bonds: Number(s.mcBonds) || 0, bills: Number(s.mcBills) || 0 },
+    };
+  }
+
+  /** The quit month the page simulates: whatever the deterministic scan chose. */
+  function mcQuit(m) {
+    const b = m.stop && m.stop.best;
+    return b ? b.q : 0;
+  }
+
+  /**
+   * Run everything, yielding to the browser between pieces. A few thousand
+   * 47-year drawdowns is a second or two of work, and freezing the tab for that
+   * long to draw a chart nobody asked for yet would be rude.
+   */
+  function mcRun(m, s) {
+    const o = m.stop.input, useR55 = s.rule55 !== false, q = mcQuit(m);
+    const opts = mcOpts(s);
+    const horizonYears = Math.round((o.horizon + 1) / 12);
+    state.mc = { status: 'running', step: 'Sampling market history…', pct: 0 };
+    renderPage();
+    const pre = MC.pathsFor(o, opts);
+    const steps = [
+      ['Running your plan down every path…', () => { state.mcOut.main = MC.runPaths(o, q, useR55, Object.assign({}, opts, { track: true }), pre); }],
+      ['Testing every leaving date…', () => {
+        const to = Math.min(o.horizon, Math.max(120, q + 96));
+        state.mcOut.curve = MC.successByQuit(o, useR55, Object.assign({}, opts, { paths: Math.min(opts.paths, 800), from: 0, to, step: 3 }));
+      }],
+      ['Solving what you could spend…', () => {
+        const target = s.mcTarget === 'end' ? 'end' : 'success';
+        state.mcOut.spend = MC.solveSpend(o, q, useR55, Object.assign({}, opts, {
+          target, level: clamp(Number(s.mcLevel) || 90, 1, 99) / 100,
+          pct: clamp(Number(s.mcPct) || 10, 1, 99), endAt: Math.max(0, Number(s.mcEndAt) || 0),
+          minRate: 0.5, paths: Math.min(opts.paths, 600),
+        }));
+      }],
+    ];
+    state.mcOut = { q, useR55, opts, horizonYears, n: pre.paths.length, mode: pre.mode, short: pre.short, sig: mcSig(s) };
+    let i = 0;
+    const tick = () => {
+      if (state.lastPage !== 'monte') { state.mc = { status: 'idle' }; return; }
+      if (i >= steps.length) {
+        state.mc = { status: 'done', at: Date.now() };
+        renderPage();
+        return;
+      }
+      const [label, fn] = steps[i];
+      state.mc = { status: 'running', step: label, pct: Math.round((i / steps.length) * 100) };
+      renderPage();
+      setTimeout(() => { try { fn(); } catch (e) { state.mc = { status: 'error', error: String(e && e.message || e) }; renderPage(); return; } i++; tick(); }, 16);
+    };
+    setTimeout(tick, 16);
+  }
+
+  const mcSig = s => [s.mcMode, s.mcPaths, s.mcBlockYears, s.mcStocks, s.mcBonds, s.mcBills,
+    s.mcTarget, s.mcLevel, s.mcPct, s.mcEndAt, s.rule55, s.withdrawTax, s.healthPremium,
+    s.outsideMonthly, s.extraSavingTo, s.age, s.ssMonthly, s.ssAge, s.avgMonths].join('|');
+
+  const mcPctText = v => `${(v * 100).toFixed(v >= 0.995 || v <= 0.005 ? 0 : 1)}%`;
+  const mcTone = r => (r >= 0.9 ? 'green' : r >= 0.75 ? '' : 'red');
+
+  function mcHeadline(m, s, out) {
+    const r = out.main, q = out.q;
+    const when = fmtMonthDate(dateAfterMonths(q));
+    const card = el('div', { class: 'lbr-card lbr-mc' });
+    card.append(el('div', { class: 'lbr-card-head' }, [el('h2', { text: 'Leaving in ' + when }), el('div', { class: 'lbr-muted lbr-small', text: `${out.n.toLocaleString()} ${out.mode === 'cycles' ? 'historical start years' : 'sampled histories'} · to age 100` })]));
+    const body = el('div', { class: 'lbr-card-body' });
+    body.append(el('div', { class: 'lbr-big ' + mcTone(r.rate), text: mcPctText(r.rate) }),
+      el('div', { class: 'lbr-muted', html: `of histories get you to the end without running dry. The deterministic forecast picks this date by assuming a steady ${pct(m.realAnnual, 1)} every year; these are the years that actually happened.` }));
+    const stats = el('div', { class: 'lbr-stats' });
+    stats.append(stat('Ran out of money', String(r.failBroke), 'the portfolio was exhausted', r.failBroke ? 'red' : ''));
+    stats.append(stat('Ran out of reach', String(r.failBridge), 'money was there, but locked away', r.failBridge ? 'red' : ''));
+    stats.append(stat('Median left at 100', compact(Math.max(0, r.end.p50)), `10th percentile ${compact(Math.max(0, r.end.p10))}`));
+    stats.append(stat('Tightest point', compact(Math.max(0, r.lowReachMedian)), `reachable money at its lowest, in the median surviving path${r.ok ? '' : ''}`));
+    body.append(stats);
+    if (r.failBridge > r.failBroke && r.failBridge > 0) {
+      body.append(el('p', { class: 'lbr-note', html: `<b>Most failures here are a reach problem, not a money problem.</b> In those paths the plan broke with money still sitting in accounts you were too young to touch — which is fixed by moving contributions into something reachable (see <b>Extra saving goes to</b> under Assumptions), not by saving more in total.` }));
+    }
+    card.append(body);
+    return card;
+  }
+
+  function mcCurveCard(m, s, out) {
+    const c = out.curve;
+    if (!c) return null;
+    const pts = c.points;
+    const card = el('div', { class: 'lbr-card' });
+    card.append(el('div', { class: 'lbr-card-head' }, [el('h3', { class: 'lbr-section-title', text: 'How the odds change with when you leave' }), el('div', { class: 'lbr-muted lbr-small', text: `${c.n.toLocaleString()} paths at each date` })]));
+    const body = el('div', { class: 'lbr-card-body' });
+    const box = chartBox(bx => lineChart(bx, {
+      n: pts.length, height: 260,
+      yFmt: v => Math.round(v * 100) + '%',
+      xLabel: i => (i % 4 === 0 ? fmtMonthDate(dateAfterMonths(pts[i].q)) : ''),
+      series: [{ values: pts.map(p => p.rate), color: CH[0], area: true, areaOpacity: 0.1, width: 2.5 }],
+      markers: [],
+    }));
+    body.append(box);
+    const rows = el('div', { class: 'lbr-stats' });
+    const find = r => { const hit = pts.find(p => p.rate >= r); return hit ? fmtMonthDate(dateAfterMonths(hit.q)) : 'not within this range'; };
+    rows.append(stat('First date above 75%', find(0.75), 'a plan most histories survive'));
+    rows.append(stat('First date above 90%', find(0.90), 'the usual bar for a retirement plan'));
+    rows.append(stat('First date above 95%', find(0.95), 'conservative'));
+    body.append(rows);
+    body.append(el('p', { class: 'lbr-note', html: 'Every date here is run down the <b>same</b> set of market histories, so the difference between two dates is a real difference and not sampling noise. Waiting helps twice over: more months of saving, and fewer months the money has to cover.' }));
+    card.append(body);
+    return card;
+  }
+
+  function mcFanCard(m, s, out) {
+    const r = out.main;
+    if (!r || !r.band || !r.band.p50) return null;
+    const years = Math.min(20, out.horizonYears);
+    const N = years * 12 + 1;
+    const take = arr => Array.from(arr.slice(0, N));
+    const card = el('div', { class: 'lbr-card' });
+    card.append(el('div', { class: 'lbr-card-head' }, [el('h3', { class: 'lbr-section-title', text: `Where you could be, year by year` }), el('div', { class: 'lbr-muted lbr-small', text: "today's dollars · next " + years + ' years' })]));
+    const body = el('div', { class: 'lbr-card-body' });
+    const p10 = take(r.band.p10), p25 = take(r.band.p25), p50 = take(r.band.p50), p75 = take(r.band.p75), p90 = take(r.band.p90);
+    body.append(el('div', { class: 'lbr-legend', html: `<span><i style="background:${CH[0]};opacity:.3"></i>10th–90th percentile</span><span><i style="background:${CH[0]};opacity:.55"></i>25th–75th</span><span><i class="line" style="background:${CH[0]}"></i>Median</span>` }));
+    body.append(chartBox(bx => lineChart(bx, {
+      n: N, height: 320,
+      yFmt: v => compact(v),
+      xLabel: i => (i % 24 === 0 ? fmtMonthDate(dateAfterMonths(i)) : ''),
+      fan: [{ hi: p90, lo: p10, color: CH[0], opacity: 0.13 }, { hi: p75, lo: p25, color: CH[0], opacity: 0.22 }],
+      series: [{ values: p50, color: CH[0], width: 2.5 }],
+    })));
+    const stats = el('div', { class: 'lbr-stats' });
+    const at20 = N - 1;
+    stats.append(stat(`Median in ${years} years`, compact(p50[at20])));
+    stats.append(stat('Unlucky tenth', compact(p10[at20]), '1 path in 10 is at or below this'));
+    stats.append(stat('Lucky tenth', compact(p90[at20]), '1 path in 10 is at or above this'));
+    stats.append(stat('Spread', p10[at20] > 0 ? (p90[at20] / p10[at20]).toFixed(1) + '×' : '—', 'how far apart the two tails are'));
+    body.append(stats);
+    body.append(el('p', { class: 'lbr-note', html: 'A path that runs dry is drawn at zero from the month it fails, so the lower band falling to the floor is failure, not a dip. The width of this fan is the honest answer to "what will I be worth in 20 years" — the single number on the FIRE Forecast page is the middle of it.' }));
+    card.append(body);
+    return card;
+  }
+
+  function mcSpendCard(m, s, out) {
+    const r = out.spend;
+    const card = el('div', { class: 'lbr-card lbr-mc' });
+    card.append(el('div', { class: 'lbr-card-head' }, [el('h3', { class: 'lbr-section-title', text: 'What could you actually spend?' })]));
+    const body = el('div', { class: 'lbr-card-body' });
+    const g = el('div', { class: 'lbr-grid2' });
+    g.append(el('div', null, [
+      el('div', { class: 'lbr-section-title', text: 'The question' }),
+      pickField('Solve for', 'mcTarget', [['success', 'The most I can spend and still survive'], ['end', 'The most I can spend and still leave something']],
+        'The first asks how much spending a given success rate allows. The second spends down to a target balance at the end — set it to zero and that is "die with zero".'),
+      s.mcTarget === 'end'
+        ? numField('Leave at the end', 'mcEndAt', '$', "In today's dollars. Zero means the money is meant to run out exactly as you do.", { step: 50000 })
+        : numField('Survive this share of histories', 'mcLevel', '%', '90% is the usual bar. 95% is conservative; below 75% is a plan with a real chance of failing.', { step: 1 }),
+      s.mcTarget === 'end'
+        ? numField('In which case', 'mcPct', 'th pct', 'The 10th percentile means even an unlucky run ends at your target — a safe reading. The 50th means the <b>median</b> run does, which leaves half of all histories short.', { step: 5 })
+        : null,
+    ].filter(Boolean)));
+
+    const right = el('div', null, [el('div', { class: 'lbr-section-title', text: 'The answer' })]);
+    if (!r) right.append(el('div', { class: 'lbr-empty', text: 'Run the simulation to see this.' }));
+    else if (!r.feasible) right.append(el('div', { class: 'lbr-empty', html: `No level of spending reaches that bar from ${fmtMonthDate(dateAfterMonths(out.q))}. Leaving later, or spending less before you go, is what moves this.` }));
+    else {
+      const delta = r.monthly - m.spendFI;
+      right.append(el('div', { class: 'lbr-big ' + (delta >= 0 ? 'green' : 'red'), text: money(r.monthly) + '/mo' }));
+      right.append(el('div', { class: 'lbr-muted', html: delta >= 0
+        ? `<b class="lbr-fg">${money(Math.abs(delta))}/mo more</b> than the ${money(m.spendFI)} you spend now — about ${money(Math.abs(delta) * 12)} a year of headroom.`
+        : `<b class="lbr-fg">${money(Math.abs(delta))}/mo less</b> than the ${money(m.spendFI)} you spend now. This plan is asking you to trim.` }));
+      const st = el('div', { class: 'lbr-stats' });
+      st.append(stat('Survives', mcPctText(r.rate), 'of the histories tested', mcTone(r.rate)));
+      st.append(stat('Median left at 100', compact(Math.max(0, r.end.p50))));
+      st.append(stat('Unlucky tenth', compact(Math.max(0, r.end.p10))));
+      if (r.target === 'end') st.append(stat('Limited by', r.boundBy === 'risk' ? 'the risk floor' : 'your target', r.boundBy === 'risk' ? 'spending to that balance would fail too often' : 'the end balance you asked for'));
+      right.append(st);
+      if (r.target === 'end' && r.pct >= 50) {
+        right.append(el('p', { class: 'lbr-note', html: '<b>Reading this at the median is the trap in "die with zero".</b> Landing on zero in the middle path means half of all histories get there early — while you are still alive. The 10th percentile is the version of this idea you can actually spend against.' }));
+      }
+    }
+    g.append(right);
+    body.append(g);
+    card.append(body);
+    return card;
+  }
+
+  function mcSettingsCard(m, s, out) {
+    const card = el('div', { class: 'lbr-card' });
+    card.append(el('div', { class: 'lbr-card-head' }, [el('h3', { class: 'lbr-section-title', text: 'How the simulation is run' })]));
+    const body = el('div', { class: 'lbr-card-body' });
+    const g = el('div', { class: 'lbr-grid2' });
+    g.append(el('div', null, [
+      el('div', { class: 'lbr-section-title', text: 'Market histories' }),
+      pickField('Method', 'mcMode', [['bootstrap', 'Sampled blocks of history'], ['cycles', 'Every real start year']],
+        `<b>Sampled blocks</b> stitches random multi-year runs of ${MKT.FIRST}–${MKT.LAST} together — thousands of plausible futures that keep real bad decades intact. <b>Every real start year</b> is FIRECalc's method: run the plan from ${MKT.FIRST}, then ${MKT.FIRST + 1}, and so on. Far fewer samples, but every one of them really happened.`),
+      s.mcMode !== 'cycles' ? numField('Paths', 'mcPaths', '', 'More paths, steadier percentiles, slower run. 2,000 is plenty.', { step: 500 }) : null,
+      s.mcMode !== 'cycles' ? numField('Block length', 'mcBlockYears', 'yrs', 'How many consecutive real years are kept together. One year would shuffle history into noise and hide the bad decades; five keeps them.', { step: 1 }) : null,
+    ].filter(Boolean)));
+    g.append(el('div', null, [
+      el('div', { class: 'lbr-section-title', text: 'What you are invested in' }),
+      numField('Stocks', 'mcStocks', '%', 'S&P 500 with dividends reinvested.', { step: 5 }),
+      numField('Bonds', 'mcBonds', '%', '10-year US Treasuries.', { step: 5 }),
+      numField('Cash', 'mcBills', '%', '3-month Treasury bills.', { step: 5 }),
+      el('div', { class: 'lbr-field' }, [el('div', null, [el('label', { text: 'This mix in history' }), el('div', { class: 'lbr-hint', html: mcMixHint(s) })])]),
+    ]));
+    body.append(g);
+    body.append(el('p', { class: 'lbr-note', html: `Everything else — your spending, saving, where it lands, the mortgage, the windfall, Social Security, health cover, tax on withdrawals and the three access tiers — comes from <b>Assumptions</b> on the FIRE Forecast page. This page changes only what the market does. Returns and inflation are drawn from the same year together, so an inflationary decade arrives with the returns that came with it. Data: ${MKT.FIRST}–${MKT.LAST}, bundled with the extension — nothing is fetched, and the same settings give the same answer every time.` }));
+    card.append(body);
+    return card;
+  }
+
+  function mcMixHint(s) {
+    const mix = mcOpts(s).mix;
+    const series = MKT.realSeries(mix);
+    const reals = series.map(x => x.real);
+    const g = MKT.geometric(reals);
+    const mean = reals.reduce((a, b) => a + b, 0) / reals.length;
+    const sd = Math.sqrt(reals.reduce((a, b) => a + (b - mean) ** 2, 0) / (reals.length - 1));
+    const worst = series.slice().sort((a, b) => a.real - b.real)[0];
+    const n = MKT.normalize(mix);
+    return `${Math.round(n.stocks * 100)}/${Math.round(n.bonds * 100)}/${Math.round(n.bills * 100)} returned <b class="lbr-fg">${pct(g, 1)}</b> a year after inflation over ${MKT.FIRST}–${MKT.LAST}, with a standard deviation of ${pct(sd, 0)}. Worst single year: <b class="lbr-fg">${pct(worst.real, 0)}</b> in ${worst.y}.`;
+  }
+
+  function renderMontePage(root) {
+    const s = state.settings;
+    const header = el('div', { class: 'lbr-header' }, [
+      el('h1', { text: 'Monte Carlo' }),
+      el('div', { class: 'lbr-header-right' }, [
+        el('button', { class: 'lbr-btn', text: 'Assumptions', onclick: () => { globalThis.__lbrOpenAssumptions = true; location.hash = PAGES.fire.hash; route(); } }),
+        el('button', { class: 'lbr-btn primary', html: (state.mc && state.mc.status === 'running' ? '<span class="lbr-spin"></span>' : '') + 'Run simulation', onclick: () => { if (state.model && (!state.mc || state.mc.status !== 'running')) mcRun(state.model, state.settings); } }),
+      ])
+    ]);
+    const scroll = el('div', { class: 'lbr-scroll' });
+    const content = el('div', { class: 'lbr-content' });
+    scroll.append(content); root.append(header, scroll);
+
+    if (state.error) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', text: 'Could not load budget data: ' + state.error }))); return scroll; }
+    const m = state.model;
+    if (!m) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: '<span class="lbr-spin"></span>Loading your budget…' }))); return scroll; }
+    if (!MC || !MKT) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', text: 'The simulation engine did not load. Reload the page.' }))); return scroll; }
+    if (!m.stop || !m.stop.input) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: 'Set your <b>Current age</b> under Assumptions on the FIRE Forecast page — without it there is no horizon to simulate over.' }))); return scroll; }
+
+    const mc = state.mc || { status: 'idle' };
+    if (mc.status === 'error') content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', text: 'The simulation stopped: ' + mc.error })));
+    if (mc.status === 'running') {
+      content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: `<span class="lbr-spin"></span>${esc(mc.step || 'Working…')}` })));
+    }
+    const out = state.mcOut;
+    const ready = mc.status === 'done' && out && out.main;
+    if (ready && out.sig !== mcSig(s)) {
+      content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: 'These results were run with different settings. Press <b>Run simulation</b> to bring them up to date.' })));
+    }
+    if (ready) {
+      content.append(mcHeadline(m, s, out));
+      const curve = mcCurveCard(m, s, out); if (curve) content.append(curve);
+      const fan = mcFanCard(m, s, out); if (fan) content.append(fan);
+      content.append(mcSpendCard(m, s, out));
+    } else if (mc.status === 'idle') {
+      content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: `Press <b>Run simulation</b> to play your plan through ${MKT.LAST - MKT.FIRST + 1} years of real market history.` })));
+    }
+    content.append(mcSettingsCard(m, s, out || {}));
+    content.append(el('div', { class: 'lbr-foot', text: "Toolkit for Liquid Budget (Unofficial) · simulated outcomes in today's dollars · past returns are not a forecast · not financial advice" }));
+    return scroll;
+  }
+
   function ensureNavLink() {
     const id = budgetIdFromUrl(); if (!id) return;
     const anchors = [...document.querySelectorAll('nav a[href]')];
@@ -1162,7 +1485,7 @@
       if (!link) {
         link = el('a', { id: linkId, href, 'data-discover': 'true' });
         const iconSpan = proj.querySelector('span');
-        const span = el('span', { html: key === 'goals' ? GOAL_ICON : ICON }); if (iconSpan) span.className = iconSpan.className;
+        const span = el('span', { html: key === 'goals' ? GOAL_ICON : key === 'monte' ? MONTE_ICON : ICON }); if (iconSpan) span.className = iconSpan.className;
         const natSvg = proj.querySelector('svg'), mySvg = span.querySelector('svg');
         if (natSvg && mySvg) mySvg.setAttribute('class', natSvg.getAttribute('class') || 'mr-2');
         link.append(span, page.label);

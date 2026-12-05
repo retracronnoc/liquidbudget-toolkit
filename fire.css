@@ -167,3 +167,12 @@ html.lbr-active nav a.bg-sidebar-primary:not([id^=lbr-nav]) {
 .lbr-qa { font-size: 11px; color: hsl(var(--muted-foreground)); margin-left: 8px; }
 .lbr-check.lbr-archived > span:nth-child(2) { color: hsl(var(--muted-foreground)); font-style: italic; }
 .lbr-goal .lbr-table td.lbr-muted { font-size: 12px; }
+
+/* ── Monte Carlo page ──
+   The headline figures sit in ordinary cards rather than the hero, so they need
+   their own size; green and red here mean "survives often enough" and "doesn't". */
+.lbr-mc .lbr-big { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; color: hsl(var(--foreground)); }
+.lbr-mc .lbr-big.green { color: hsl(var(--success, var(--primary))); }
+.lbr-mc .lbr-big.red { color: hsl(var(--destructive)); }
+.lbr-mc .lbr-big + .lbr-muted { margin-top: 4px; max-width: 70ch; }
+.lbr-stat .lbr-v.red { color: hsl(var(--destructive)); }

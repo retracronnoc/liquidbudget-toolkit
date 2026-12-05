@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.38.0 — 2026-12-05
+
+### New: a Monte Carlo page
+- **Your plan, run down thousands of real market histories** instead of one steady average return. New page in the left menu, with its own on/off switch in the popup.
+- **Failures are told apart.** A standard retirement Monte Carlo asks whether one pot outlives you, which is the wrong question before 59½: these plans break on liquidity, not arithmetic. Every path runs the same three-pot drawdown as "When can you stop working?", and a failure is labelled **ran out of money** or **ran out of reach** — money that existed but was locked away. Only the second is fixed by changing which account you save into, and the page says so when that is what is happening.
+- **Odds for every leaving date**, all run down the same set of histories (common random numbers), so the gap between two dates is a real difference rather than sampling noise. The first date past 75%, 90% and 95% is called out.
+- **A fan chart** of the 10th to 90th percentile of net worth over the next 20 years, in today's dollars, with failed paths drawn at zero from the month they fail.
+- **A spending solver**, two ways: the most you can spend and still survive a given share of histories, or the most you can spend and still leave a given balance at the end — set that to zero for "die with zero". Read at the 10th percentile, those two questions turn out to have the same answer, which is the strongest check there is that the simulation and the solver agree.
+- **Two return models.** Sampled blocks of history (five real consecutive years at a time, so bad decades survive the sampling) and FIRECalc-style runs through every actual start year. Returns and inflation come from the same year together, so the 1970s cannot be sampled apart.
+
+### Market data
+- **Bundled, not fetched**: annual stock, 10-year Treasury, T-bill and CPI returns for 1928–2025, from Damodaran (NYU Stern) and the Minneapolis Fed. The extension still makes no network calls, and a seeded generator means the same settings give the same answer every time.
+- `tests/market-history.test.js` checks the table against the published geometric means, the real returns, the volatility and the worst and best years on record, so a future edit that corrupts it fails the suite instead of quietly skewing every simulation.
+
+### Under the hood
+- The tier drawdown inside `stopWorkingScan` is now a module-level `runPlan(o, q, useR55)` that takes an optional `o.rmAt(t)` for the real return in month t, and an optional `o.track` for the month-by-month balance. The deterministic scan passes neither and behaves exactly as before — the Monte Carlo page reuses the engine rather than forking it, so the two can never drift apart.
+
+## 0.37.0 — 2026-12-03
+
+### When can you stop working?
+- **New saving now lands where it actually goes.** The scan used to spread each month's saving across the three access tiers in the same proportions as today's balances. That's a poor guess: it quietly assumed thousands a month into IRAs you can only put $7,000 a year into, and locked that money away until 59½. Liquid Budget already records a monthly contribution per account, and every account already carries a tier and a pre-tax flag, so the destination is a fact rather than a guess — a deferral into an ORP waits for 55, money into a brokerage doesn't.
+- **New setting: "Extra saving goes to"** (Assumptions → Saving and spending). Anything saved above Liquid Budget's own per-account contributions — a higher "saved outside the budget", the budget surplus, loan payments redirected once a loan clears — has to be placed somewhere. Choose a taxable brokerage, a 457(b), a Roth IRA, a 401(k)/403(b)/ORP, a traditional IRA or an HSA; leave it on "the same mix as above" for the old behaviour.
+- **The hint under it shows the split** — how much of each month's saving is reachable at any age, at 55 and at 59½ — so the effect of the choice is visible without reading the tiles.
+- Where no contributions are recorded in Liquid Budget and no destination is chosen, the old proportional spread still applies, so nothing changes for anyone who doesn't set it.
+- None of this moves the FI date, by design: that calculation counts every dollar the same whatever account it sits in. It only moves the stop-working date and the reachable-money tiles.
+
 ## 0.36.0 — 2026-12-02
 
 ### Pacing

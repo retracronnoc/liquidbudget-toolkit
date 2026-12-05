@@ -6,6 +6,7 @@ const DEFAULTS = {
   forecastMenu: true, // "Show Pacing in the left menu" (key kept from Forecast)
   fireMenu: true, // "FIRE Forecast" page in the left menu
   goalsMenu: true, // "Goals" page in the left menu
+  monteMenu: true, // "Monte Carlo" page in the left menu
   compactMenu: true,
   hideNetWorth: true,
   hideCurrency: false,
