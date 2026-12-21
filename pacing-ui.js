@@ -86,6 +86,17 @@
     return el;
   }
 
+  /**
+   * h() appends a plain string as a text node, which is the right default:
+   * nothing the Toolkit renders should be able to inject markup. The cost is
+   * that a tag written inside a long string reaches the screen as a tag, which
+   * is what happened to the bold run-ins in the note at the foot of the page.
+   * Write emphasis as **this** and let this turn it into real elements.
+   */
+  function rich(text) {
+    return String(text).split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? h('b', null, part) : part));
+  }
+
   const SVGNS = 'http://www.w3.org/2000/svg';
   function s(tag, attrs, ...kids) {
     const el = document.createElementNS(SVGNS, tag);
@@ -423,7 +434,8 @@
     const cash = computeCash();
     content.append(monthCard(p, monthName));
     if (cash) content.append(cashCard(p, cash));
-    content.append(atRiskCard(p, monthEnd));
+    content.append(attentionCard(p, monthEnd));
+    content.append(vsUsualCard(p));
     const chart = chartCard(p);
     content.append(chart.card);
     content.append(upcomingCard(p));
@@ -431,7 +443,7 @@
     content.append(
       h('p', { class: 'lbt-note' },
         h('b', null, 'How this works. '),
-        'Pacing counts every transaction dated this month, including pending ones and ones dated after today. "Had" is what a bucket started the month with plus this month\'s assignments. Buckets you spend from often (groceries, dining) are projected from how this month is running against the same point in the last 6 months, not from a straight line through today: a big grocery run on the 2nd barely moves the month, the same overspend on the 25th moves it a lot, and by month end the projection has converged on what actually happened. A week of the current month carries the same weight as the bucket\'s history, so early-month numbers lean on the history. Anything already scheduled is counted toward that projection rather than on top of it. Bills and one-offs only count what\'s scheduled. A bucket shows up under Running out when its balance is projected to drop below $0 before the month ends. Already overspent, and sunk by scheduled transactions, are facts and show from day one; a run-out predicted from spending pace alone is an inference, so it\'s held back until a week of the month has gone by and listed under "Running hot" until then. "Usual" is the middle half of what you spent by the same day over the last 6 months (at least 3 needed), using the same categories. Transfers between accounts, and anything in off-budget accounts (assets and liabilities such as an HSA, loans or vehicles), are left out. Recurring transactions only count once Liquid Budget has created them as dated transactions. Cash through next payday is different: it follows the actual balance of the accounts you pay from, from today until next month\'s first paycheck (or a week into next month), so credit card payments, transfers to savings and first-of-the-month bills count there even though some aren\'t spending (card purchases were already counted when you made them). Quick assign suggestions compare each bucket\'s quick assign with its average monthly spending over the full months chosen (counted from when the bucket started), rounded up to a tidy amount; buckets that rarely spend (savings) are never told to lower, and top-off or minimum quick assigns are only ever raised. Nothing is changed for you: update a quick assign in Liquid Budget if you agree.',
+        rich('Pacing counts every transaction dated this month, including pending ones and ones dated after today. "Had" is what a bucket started the month with plus this month\'s assignments. Buckets you spend from often (groceries, dining) are projected from how this month is running against the same point in the last 6 months, not from a straight line through today: a big grocery run on the 2nd barely moves the month, the same overspend on the 25th moves it a lot, and by month end the projection has converged on what actually happened. A week of the current month carries the same weight as the bucket\'s history, and no month may claim more than four times the usual. A bucket is only projected forward at all when money leaves it steadily enough for "spent by today" to mean something — measured as the share of a month that has normally gone by now, against the share an evenly spread month would show. One spent in bursts (gifts, travel, an annual fee) fails that test and is compared with its whole usual month instead, with the range its months actually ran; where such a bucket sits on the 20th says nothing about where it finishes. Anything already scheduled is counted toward the projection rather than on top of it. Bills and one-offs only count what\'s scheduled. **Needs attention** holds only facts: a bucket already below $0, or one that transactions already dated this month take below $0 on the day they land. Spending pace never produces a run-out date — a month that has not happened is not a warning, it is a comparison, and that is what **Spending vs usual** is for. "Usual" is the middle half of what you spent by the same day over the last 6 months (at least 3 needed), using the same categories. Transfers between accounts, and anything in off-budget accounts (assets and liabilities such as an HSA, loans or vehicles), are left out. Recurring transactions only count once Liquid Budget has created them as dated transactions. Cash through next payday is different: it follows the actual balance of the accounts you pay from, from today until next month\'s first paycheck (or a week into next month), so credit card payments, transfers to savings and first-of-the-month bills count there even though some aren\'t spending (card purchases were already counted when you made them). Quick assign suggestions compare each bucket\'s quick assign with its average monthly spending over the full months chosen (counted from when the bucket started), rounded up to a tidy amount; buckets that rarely spend (savings) are never told to lower, and top-off or minimum quick assigns are only ever raised. Nothing is changed for you: update a quick assign in Liquid Budget if you agree.'),
       ),
       h('p', { class: 'lbt-note' }, 'Added by Toolkit for Liquid Budget, an unofficial extension. Not part of Liquid Budget.'),
     );
@@ -587,111 +599,147 @@
     );
   }
 
+  // ── Needs attention: the two things that are facts, not guesses ──
+  // A bucket is already below zero, or transactions already dated this month
+  // take it there. Nothing here is a projection.
+
   function whyText(r) {
-    if (r.cause === 'over') return 'Already overspent';
-    if (r.cause === 'scheduled') {
-      if (r.trigger) return `${r.trigger.payee || 'Scheduled transaction'} (${money(-r.trigger.amount, true)}) on ${shortDate(r.trigger.date)}`;
-      return 'Scheduled transactions';
-    }
-    if (r.projectedMonth) return `Heading for ${money(r.projectedMonth, true)} this month`;
-    return `Spending ${money(r.dailyBurn)}/day`;
+    if (r.cause === 'over') return 'Already below zero';
+    if (r.trigger) return `${r.trigger.payee || 'Scheduled transaction'} (${money(-r.trigger.amount, true)}) on ${shortDate(r.trigger.date)}`;
+    return 'Scheduled transactions this month';
   }
 
-  // Buckets running hot this early in the month: worth a glance, not an alarm.
-  function watchLine(p) {
-    const rows = p.watch || [];
-    if (!rows.length) return null;
-    const rate = (r) => (r.tracking >= 9.95 ? '10x+' : `${(Math.round(r.tracking * 10) / 10).toFixed(1)}x`);
-    return h('div', { class: 'lbt-watch lbt-small' },
-      h('div', null,
-        h('b', null, 'Running hot: '),
-        rows.map((r) => `${r.name} (${rate(r)} usual)`).join(', '),
-      ),
-      h('div', { class: 'lbt-xs lbt-muted' },
-        `Above the usual pace for day ${p.month.day}, but a few days isn't a month: a bucket only gets a run-out date once its own history backs one up. Already-overspent buckets and scheduled transactions show above straight away.`,
-      ),
-    );
-  }
-
-  // What history says about a bucket that's running out.
-  function historyRead(r) {
-    const hs = r.history;
-    if (!hs || !hs.usualByToday) return { vs: null, tone: '', note: null };
-    const pct = Math.round(((r.spent - hs.usualByToday) / hs.usualByToday) * 100);
-    const habitual = hs.checked >= 2 && hs.ranOut >= 2;
-    let note;
-    let tone = '';
-    if (pct >= 15) {
-      note = 'Faster than usual';
-      tone = 'err';
-    } else if (habitual) {
-      note = 'Runs short most months: assign more?';
-      tone = 'warn';
-    } else if (pct <= -15) {
-      note = 'Slower than usual; short because of larger items';
-    } else {
-      note = 'Your usual pace';
-    }
-    return { vs: pct, tone, note };
-  }
-
-  function atRiskCard(p, monthEnd) {
+  function attentionCard(p, monthEnd) {
     const rows = p.atRisk;
     const head = h('div', { class: 'lbt-card-head' },
       h('div', null,
-        h('h3', { class: 'lbt-subtitle' }, 'Running out'),
-        h('p', { class: 'lbt-muted lbt-small', style: 'margin:0' }, `Buckets projected to drop below $0 by ${shortDate(monthEnd)}, most urgent first, with how this month compares to the usual`),
+        h('h3', { class: 'lbt-subtitle' }, 'Needs attention'),
+        h('p', { class: 'lbt-muted lbt-small', style: 'margin:0' }, 'Buckets already below $0, or taken there by transactions already dated this month'),
       ),
       rows.length ? h('span', { class: 'lbt-pill err' }, plural(rows.length, 'bucket')) : h('span', { class: 'lbt-pill ok' }, 'All clear'),
     );
     if (!rows.length) {
       return h('div', { class: 'lbt-card' }, head,
-        h('div', { class: 'lbt-empty' }, `No bucket is projected to run out of money before ${shortDate(monthEnd)}, counting everything scheduled and this month's spending against the usual.`),
-        watchLine(p),
-      );
+        h('div', { class: 'lbt-empty' }, `Nothing is below $0, and nothing already scheduled takes a bucket there before ${shortDate(monthEnd)}.`));
     }
     const tbody = h('tbody');
     for (const r of rows) {
-      const when = r.cause === 'over' ? 'Now' : shortDate(r.runsOutOn);
-      const hr = historyRead(r);
-      const hs = r.history;
       tbody.append(
         h('tr', null,
           h('td', { class: 'name' }, h('div', null, r.name), h('div', { class: 'lbt-muted lbt-xs' }, r.categoryName)),
           h('td', { class: 'num' }, amt(r.availableNow)),
           h('td', { class: 'num' }, r.scheduled ? money(r.scheduled) : '—'),
-          h('td', { class: 'num' }, r.pace ? money(-r.pace) : '—'),
-          h('td', { class: 'num' }, amt(r.endBalance)),
-          h('td', { class: 'num' }, h('span', { class: `lbt-pill ${r.cause === 'over' ? 'err' : 'warn'}` }, when)),
-          h('td', { class: 'num', title: hs && hs.usualByToday ? `You usually spend ${money(hs.usualByToday, true)} here by day ${p.month.day} (median, last ${hs.months} months)` : null },
-            hs && hs.usualByToday
-              ? [h('div', { class: `lbt-vs ${hr.tone}` }, `${hr.vs > 0 ? '+' : ''}${hr.vs}%`), h('div', { class: 'lbt-xs lbt-muted' }, `usual ${money(hs.usualByToday, true)}`)]
-              : h('span', { class: 'lbt-muted lbt-xs' }, 'no history'),
-            hs && hs.checked ? h('div', { class: 'lbt-xs lbt-muted' }, `ran out ${hs.ranOut} of ${hs.checked}`) : null),
-          h('td', { class: 'why' }, h('div', null, whyText(r)), hr.note ? h('div', { class: `lbt-xs lbt-vs ${hr.tone}` }, hr.note) : null),
+          h('td', { class: 'num' }, amt(r.availableNow + r.scheduled)),
+          h('td', { class: 'num' }, h('span', { class: `lbt-pill ${r.cause === 'over' ? 'err' : 'warn'}` }, r.cause === 'over' ? 'Now' : shortDate(r.runsOutOn))),
+          h('td', { class: 'why' }, whyText(r)),
         ),
       );
     }
-    return h('div', { class: 'lbt-card' },
-      head,
+    return h('div', { class: 'lbt-card' }, head,
       h('div', { class: 'lbt-tablewrap' },
         h('table', null,
-          h('thead', null,
-            h('tr', null,
-              h('th', null, 'Bucket'),
-              h('th', { class: 'num' }, 'Available now'),
-              h('th', { class: 'num' }, 'Scheduled'),
-              h('th', { class: 'num' }, 'At pace'),
-              h('th', { class: 'num' }, 'Month-end'),
-              h('th', { class: 'num' }, 'Runs out'),
-              h('th', { class: 'num', title: 'Spent so far compared with the median spent by this day over the last 6 months, and how many of the last 3 months it ran out' }, 'Vs. usual'),
-              h('th', null, 'Why'),
-            ),
-          ),
+          h('thead', null, h('tr', null,
+            h('th', null, 'Bucket'),
+            h('th', { class: 'num' }, 'Available now'),
+            h('th', { class: 'num' }, 'Scheduled'),
+            h('th', { class: 'num' }, 'After it lands'),
+            h('th', { class: 'num' }, 'When'),
+            h('th', null, 'Why'),
+          )),
           tbody,
         ),
       ),
-      watchLine(p),
+    );
+  }
+
+  // ── Spending vs usual: how this month compares with the bucket's own past ──
+  // The point of the card. Nothing here warns you about the future; it reports
+  // what has happened against what normally happens by this point.
+
+  const VS_VERDICT = {
+    ahead: { label: 'Ahead', tone: 'warn' },
+    on: { label: 'On pace', tone: 'ok' },
+    behind: { label: 'Behind', tone: '' },
+    unknown: { label: '—', tone: '' },
+  };
+
+  function ratioText(x) {
+    if (x === null || !isFinite(x)) return '—';
+    if (x >= 9.95) return '10×+';
+    if (x >= 1.15) return `${(Math.round(x * 10) / 10).toFixed(1)}×`;
+    const pct = Math.round((x - 1) * 100);
+    return pct === 0 ? 'level' : `${pct > 0 ? '+' : ''}${pct}%`;
+  }
+
+  function usualCell(r, day) {
+    const hs = r.history;
+    if (r.paceable) {
+      return [
+        h('div', null, money(hs.usualByToday, true)),
+        h('div', { class: 'lbt-xs lbt-muted' }, `by day ${day}, median of ${hs.months} mo`),
+      ];
+    }
+    // A bucket spent in bursts has no meaningful "by today", so compare with the
+    // whole month and show the spread rather than pretending to a middle.
+    return [
+      h('div', null, money(hs.usualMonth, true)),
+      h('div', { class: 'lbt-xs lbt-muted' }, `a usual month · ran ${money(hs.loMonth, true)}–${money(hs.hiMonth, true)}`),
+    ];
+  }
+
+  function vsUsualCard(p) {
+    const rows = p.compare;
+    const day = p.month.day;
+    const ahead = rows.filter((r) => r.verdict === 'ahead').length;
+    const head = h('div', { class: 'lbt-card-head' },
+      h('div', null,
+        h('h3', { class: 'lbt-subtitle' }, 'Spending vs usual'),
+        h('p', { class: 'lbt-muted lbt-small', style: 'margin:0' }, `How day ${day} of this month compares with the same point in the last 6 months, furthest from usual first`),
+      ),
+      ahead ? h('span', { class: 'lbt-pill warn' }, `${ahead} ahead`) : h('span', { class: 'lbt-pill ok' }, 'All on pace'),
+    );
+    if (!rows.length) {
+      return h('div', { class: 'lbt-card' }, head,
+        h('div', { class: 'lbt-empty' }, 'No bucket has enough history yet to compare against. This fills in after a few months.'));
+    }
+    const tbody = h('tbody');
+    for (const r of rows) {
+      const v = VS_VERDICT[r.verdict] || VS_VERDICT.unknown;
+      tbody.append(
+        h('tr', null,
+          h('td', { class: 'name' }, h('div', null, r.name), h('div', { class: 'lbt-muted lbt-xs' }, r.categoryName)),
+          h('td', { class: 'num' }, money(r.spent, true)),
+          h('td', { class: 'num' }, usualCell(r, day)),
+          h('td', { class: 'num' }, h('span', { class: `lbt-vs ${v.tone === 'warn' ? 'err' : ''}` }, ratioText(r.ratio))),
+          h('td', { class: 'num' }, h('span', { class: `lbt-pill ${v.tone}` }, v.label)),
+          h('td', { class: 'num' }, r.projectedMonth
+            ? [h('div', null, money(r.projectedMonth, true)), h('div', { class: 'lbt-xs lbt-muted' }, 'projected')]
+            : h('span', { class: 'lbt-muted lbt-xs' }, 'too lumpy to project')),
+          h('td', { class: 'num' }, r.history.checked
+            ? h('span', { class: `lbt-xs ${r.history.ranOut >= 2 ? 'lbt-vs warn' : 'lbt-muted'}` }, `${r.history.ranOut} of ${r.history.checked}`)
+            : h('span', { class: 'lbt-muted lbt-xs' }, '—')),
+        ),
+      );
+    }
+    return h('div', { class: 'lbt-card' }, head,
+      h('div', { class: 'lbt-tablewrap' },
+        h('table', null,
+          h('thead', null, h('tr', null,
+            h('th', null, 'Bucket'),
+            h('th', { class: 'num' }, 'Spent so far'),
+            h('th', { class: 'num' }, 'Usually'),
+            h('th', { class: 'num', title: 'Spent so far divided by the usual — against the same day for buckets you spend from steadily, against the whole month for ones you spend in bursts' }, 'Vs. usual'),
+            h('th', { class: 'num' }, 'Verdict'),
+            h('th', { class: 'num', title: 'Where the month looks likely to end up, for buckets whose spending is spread out enough to say' }, 'Month total'),
+            h('th', { class: 'num', title: 'How many of the last 3 months this bucket ended at or below $0' }, 'Ran out'),
+          )),
+          tbody,
+        ),
+      ),
+      h('div', { class: 'lbt-watch lbt-small' },
+        h('div', { class: 'lbt-xs lbt-muted' },
+          'A bucket is only projected forward when money leaves it steadily enough through a month for "spent by today" to mean something. One spent in a burst — gifts, travel, an annual fee — shows the range its months actually ran instead, because where it sits on the 20th says nothing about where it finishes.'),
+      ),
     );
   }
 

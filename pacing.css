@@ -3,6 +3,30 @@
  * theme variables (HSL triplets such as --card: 36 34% 93%), so the page
  * follows whichever theme and light/dark mode the app is showing. */
 
+/* ── Theme variables the Toolkit reads ──────────────────────────────────────
+ * Liquid Budget's theme builder defines its own set of tokens, and several the
+ * Toolkit used to rely on are not among them: there is no --success at all
+ * (positive money is --inflow), and the "subtle" surfaces are
+ * --destructive-subtle / --warning-subtle rather than *-content.
+ *
+ * A var() that resolves to nothing makes the whole declaration invalid at
+ * computed-value time. It does NOT fall back to the property's normal default,
+ * so `background: hsl(var(--success))` painted nothing at all — which is how
+ * the Calm pill, the On-track meter and the positive amount chips disappeared
+ * rather than merely looking wrong.
+ *
+ * So every colour the Toolkit needs is named once here, with a chain: the old
+ * variable first for anyone on an older app build, then the app's current
+ * token, then a literal. The last link means no Toolkit declaration can ever
+ * resolve to nothing again, whatever the app renames next. */
+:root {
+  --lbt-good: var(--success, var(--inflow, 160 60% 36%));
+  --lbt-good-fg: var(--success-foreground, var(--inflow-foreground, 0 0% 100%));
+  --lbt-good-text: var(--success-content-foreground, var(--success, var(--inflow, 160 60% 30%)));
+  --lbt-card-fg: var(--card-foreground, var(--foreground, 222 30% 15%));
+  --lbt-popover-fg: var(--popover-foreground, var(--foreground, 222 30% 15%));
+}
+
 main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
 
 #lbt-pacing-root {
@@ -36,7 +60,7 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
   border: 1px solid hsl(var(--border));
   border-radius: .75rem;
   background: hsl(var(--card));
-  color: hsl(var(--card-foreground));
+  color: hsl(var(--lbt-card-fg));
   box-shadow: 0 1px 3px 0 rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1);
   overflow: hidden;
 }
@@ -92,7 +116,7 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
   background: hsl(var(--muted));
   color: hsl(var(--muted-foreground));
 }
-#lbt-pacing-root .lbt-pill.ok { background: hsl(var(--success) / .14); color: hsl(var(--success)); }
+#lbt-pacing-root .lbt-pill.ok { background: hsl(var(--lbt-good) / .14); color: hsl(var(--lbt-good)); }
 #lbt-pacing-root .lbt-pill.warn { background: hsl(var(--warning) / .16); color: hsl(var(--warning)); }
 #lbt-pacing-root .lbt-pill.err { background: hsl(var(--destructive) / .14); color: hsl(var(--destructive)); }
 
@@ -105,9 +129,9 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
   text-align: right;
   font-weight: 600;
   border: 1px solid hsl(var(--border));
-  background: hsl(var(--background));
+  background: hsl(var(--muted));
 }
-#lbt-pacing-root .lbt-amt.pos { background: hsl(var(--success)); border-color: hsl(var(--success)); color: hsl(var(--primary-foreground)); }
+#lbt-pacing-root .lbt-amt.pos { background: hsl(var(--lbt-good)); border-color: hsl(var(--lbt-good)); color: hsl(var(--primary-foreground)); }
 #lbt-pacing-root .lbt-amt.neg { background: hsl(var(--destructive)); border-color: hsl(var(--destructive)); color: hsl(var(--primary-foreground)); }
 
 /* Heads up list */
@@ -115,6 +139,16 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
 #lbt-pacing-root .lbt-alerts li { margin: .25rem 0; }
 
 /* Buttons and controls */
+
+/* A control sitting on a card must not fill with the PAGE background. In most
+   themes the card is the lighter surface, so the two land within a per cent or
+   two of each other and the control vanishes — on Liquid Budget's own Sunset
+   the button was 246,241,234 on a 252,251,247 card, a contrast of 1.05, leaving
+   nothing but a hairline border. --secondary is the app's own "surface with
+   text on it" pair, so its foreground is guaranteed legible on it, and it is a
+   cooler hue than the warm card, which separates them by more than the
+   luminance figure suggests. --muted is the quieter version for pills and
+   panels; inputs take --input-background, which is what it is for. */
 #lbt-pacing-root .lbt-btn {
   display: inline-flex;
   align-items: center;
@@ -123,8 +157,8 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
   padding: 0 .75rem;
   border: 1px solid hsl(var(--border));
   border-radius: .375rem;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
+  background: hsl(var(--secondary, var(--muted)));
+  color: hsl(var(--secondary-foreground, var(--foreground)));
   font: inherit;
   font-size: .875rem;
   font-weight: 500;
@@ -142,7 +176,7 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
   padding: .25rem .625rem;
   border: 1px solid hsl(var(--border));
   border-radius: 999px;
-  background: hsl(var(--background));
+  background: hsl(var(--muted));
   font-size: .8125rem;
   cursor: pointer;
 }
@@ -161,7 +195,7 @@ main[data-lbt-pacing] > :not(#lbt-pacing-root) { display: none !important; }
 #lbt-pacing-root tr.lbt-group td.name { text-transform: uppercase; }
 #lbt-pacing-root tbody tr:not(.lbt-group):hover td { background: hsl(var(--muted) / .3); }
 #lbt-pacing-root .lbt-meter { position: relative; width: 5rem; height: .3125rem; margin: .3125rem 0 0 auto; border-radius: 999px; background: hsl(var(--muted)); }
-#lbt-pacing-root .lbt-meter > span { display: block; height: 100%; border-radius: 999px; background: hsl(var(--success)); }
+#lbt-pacing-root .lbt-meter > span { display: block; height: 100%; border-radius: 999px; background: hsl(var(--lbt-good)); }
 #lbt-pacing-root .lbt-meter.warn > span { background: hsl(var(--warning)); }
 #lbt-pacing-root .lbt-meter.err > span { background: hsl(var(--destructive)); }
 #lbt-pacing-root .lbt-meter > i { position: absolute; top: -.1875rem; bottom: -.1875rem; width: 2px; border-radius: 1px; background: hsl(var(--foreground) / .55); }
@@ -201,7 +235,7 @@ nav[data-lbt-compact] > a { height: 2rem !important; padding-top: 0 !important; 
 #lbt-pacing-root .lbt-key .dot { width: .5625rem; height: .5625rem; border-radius: 999px; background: hsl(var(--card)); border: 2px solid hsl(var(--primary)); }
 
 #lbt-pacing-root .lbt-incomeline { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; padding: .75rem 1.5rem; border-top: 1px solid hsl(var(--border)); background: hsl(var(--muted) / .3); }
-#lbt-pacing-root .lbt-in { color: hsl(var(--success)); font-weight: 600; }
+#lbt-pacing-root .lbt-in { color: hsl(var(--lbt-good)); font-weight: 600; }
 #lbt-pacing-root td.why { white-space: normal; min-width: 12rem; color: hsl(var(--muted-foreground)); }
 #lbt-pacing-root .lbt-card-foot { display: flex; justify-content: center; padding: .75rem 1.5rem; }
 
@@ -223,7 +257,7 @@ nav[data-lbt-compact] > a { height: 2rem !important; padding-top: 0 !important; 
 #lbt-pacing-root .lbt-tip {
   position: absolute; z-index: 2; min-width: 10rem; max-width: 14rem; pointer-events: none;
   padding: .5rem .625rem; border: 1px solid hsl(var(--border)); border-radius: .5rem;
-  background: hsl(var(--popover, var(--card))); color: hsl(var(--popover-foreground, var(--foreground)));
+  background: hsl(var(--popover, var(--card))); color: hsl(var(--lbt-popover-fg));
   box-shadow: 0 4px 12px rgb(0 0 0 / .12); font-size: .8125rem; line-height: 1.4;
 }
 #lbt-pacing-root .lbt-tip[hidden] { display: none; }
@@ -237,7 +271,7 @@ nav[data-lbt-compact] > a { height: 2rem !important; padding-top: 0 !important; 
 [data-lbt-twinned] { display: none !important; }
 button[data-lbt-tone="neg"] { background-color: hsl(var(--destructive)) !important; color: hsl(var(--destructive-foreground, 0 0% 100%)) !important; border-color: transparent !important; }
 button[data-lbt-tone="zero"] { background-color: hsl(var(--background)) !important; color: hsl(var(--foreground)) !important; border: 1px solid hsl(var(--input, var(--border))) !important; }
-button[data-lbt-tone="pos"] { background-color: hsl(var(--success)) !important; color: hsl(var(--success-foreground, 0 0% 100%)) !important; border-color: transparent !important; }
+button[data-lbt-tone="pos"] { background-color: hsl(var(--lbt-good)) !important; color: hsl(var(--lbt-good-fg)) !important; border-color: transparent !important; }
 div[data-lbt-tone="neg"] { color: hsl(var(--destructive)) !important; }
 [data-lbt-sched-icon] { display: inline-flex; align-items: center; cursor: help; }
 [data-lbt-avail-toggle] {
@@ -273,7 +307,7 @@ tr[data-lbt-alert] td > button:last-child:not(.uppercase) { height: 1.75rem !imp
 [data-lbt-rep-row] { padding-top: .15rem !important; padding-bottom: .1rem; }
 .lbt-rep-note { padding-top: .45rem; line-height: 1.35; }
 
-[data-lbt-rep-tone="pos"] { background-color: hsl(var(--inflow, var(--success))) !important; }
+[data-lbt-rep-tone="pos"] { background-color: hsl(var(--lbt-good)) !important; }
 [data-lbt-rep-tone="neg"] { background-color: hsl(var(--outflow, var(--destructive))) !important; }
 
 /* ---------- Reports: Cash Flow tab (sankey-ui.js) ---------- */
@@ -298,7 +332,7 @@ main[data-lbt-cf-on] > :not(#lbt-cf-root) { display: none !important; }
 #lbt-cf-root .lbt-cf-tip {
   position: absolute; z-index: 5; max-width: 230px; pointer-events: none;
   padding: .5rem .625rem; border: 1px solid hsl(var(--border)); border-radius: .5rem;
-  background: hsl(var(--popover, var(--card))); color: hsl(var(--popover-foreground, var(--foreground)));
+  background: hsl(var(--popover, var(--card))); color: hsl(var(--lbt-popover-fg));
   box-shadow: 0 4px 12px rgb(0 0 0 / .12); font-size: .8125rem; line-height: 1.4;
 }
 #lbt-cf-root .lbt-cf-tip[hidden] { display: none; }
@@ -306,12 +340,12 @@ main[data-lbt-cf-on] > :not(#lbt-cf-root) { display: none !important; }
 
 /* ---------- Pacing: usual pace verdict and band ---------- */
 #lbt-pacing-root .lbt-verdict { display: flex; align-items: center; gap: 1rem; padding: .875rem 1.5rem; border-bottom: 1px solid hsl(var(--border)); }
-#lbt-pacing-root .lbt-verdict.ok { background: hsl(var(--success) / .08); box-shadow: inset 4px 0 0 hsl(var(--success)); }
+#lbt-pacing-root .lbt-verdict.ok { background: hsl(var(--lbt-good) / .08); box-shadow: inset 4px 0 0 hsl(var(--lbt-good)); }
 #lbt-pacing-root .lbt-verdict.warn { background: hsl(var(--warning) / .10); box-shadow: inset 4px 0 0 hsl(var(--warning)); }
 #lbt-pacing-root .lbt-verdict.err { background: hsl(var(--destructive) / .10); box-shadow: inset 4px 0 0 hsl(var(--destructive)); }
 #lbt-pacing-root .lbt-verdict.none { background: hsl(var(--muted) / .4); }
 #lbt-pacing-root .lbt-verdict-badge { flex: none; display: inline-flex; align-items: center; gap: .5rem; padding: .375rem .75rem; border-radius: 999px; font-weight: 700; font-size: .9375rem; color: #fff; }
-#lbt-pacing-root .lbt-verdict-badge.ok { background: hsl(var(--success)); }
+#lbt-pacing-root .lbt-verdict-badge.ok { background: hsl(var(--lbt-good)); }
 #lbt-pacing-root .lbt-verdict-badge.warn { background: hsl(var(--warning)); }
 #lbt-pacing-root .lbt-verdict-badge.err { background: hsl(var(--destructive)); }
 #lbt-pacing-root .lbt-verdict-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: rgb(255 255 255 / .25); font-size: .8125rem; }
@@ -348,30 +382,30 @@ main[data-lbt-cf-on] > :not(#lbt-cf-root) { display: none !important; }
 .lbt-aom-spark > i[data-now] { background: hsl(var(--primary)); }
 .lbt-aom-scale { display: flex; justify-content: space-between; font-size: 10px; line-height: 1.2; color: hsl(var(--muted-foreground)); }
 .lbt-aom-delta { margin-left: .4rem; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.lbt-aom-delta.up { color: hsl(var(--success-content-foreground, var(--success, var(--primary)))); }
+.lbt-aom-delta.up { color: hsl(var(--lbt-good-text)); }
 .lbt-aom-delta.down { color: hsl(var(--muted-foreground)); }
 
 .lbt-fut-next { padding-bottom: .25rem; }
 .lbt-fut-bar { height: 5px; margin: .15rem 0 .3rem; border-radius: 999px; background: hsl(var(--muted)); overflow: hidden; }
 .lbt-fut-bar > div { height: 100%; border-radius: 999px; background: hsl(var(--primary)); transition: width .3s ease; }
-.lbt-fut-bar > div[data-done] { background: hsl(var(--success)); }
+.lbt-fut-bar > div[data-done] { background: hsl(var(--lbt-good)); }
 .lbt-fut-rule { height: 1px; margin: .4rem 0 .15rem; background: hsl(var(--border)); }
 .lbt-fut-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; font-variant-numeric: tabular-nums; }
 .lbt-fut-foot > span { white-space: nowrap; } /* wrap between the two, never inside one */
 .lbt-fut-left { font-weight: 600; color: hsl(var(--foreground)); }
-.lbt-fut-done { font-weight: 600; color: hsl(var(--success-content-foreground, var(--success))); }
+.lbt-fut-done { font-weight: 600; color: hsl(var(--lbt-good-text)); }
 .lbt-fut-of { margin-left: auto; color: hsl(var(--muted-foreground)); }
 .lbt-fut-src { color: hsl(var(--muted-foreground)); margin: -.15rem 0 .1rem; }
 
 .lbt-rh-bar { height: 6px; width: 100%; max-width: 14rem; margin: .4rem auto; border-radius: 999px; background: hsl(var(--muted)); overflow: hidden; }
 .lbt-rh-bar > div { height: 100%; border-radius: 999px; background: hsl(var(--primary)); }
-.lbt-rh-menu { position: fixed; overflow-y: auto; border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius, .5rem) - 2px); background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); box-shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1); padding: 4px; font-size: .875rem; }
+.lbt-rh-menu { position: fixed; overflow-y: auto; border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius, .5rem) - 2px); background: hsl(var(--popover)); color: hsl(var(--lbt-popover-fg)); box-shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1); padding: 4px; font-size: .875rem; }
 .lbt-rh-head { padding: .5rem .5rem .25rem; font-size: .75rem; font-weight: 500; color: hsl(var(--muted-foreground)); }
 .lbt-rh-sep { height: 1px; margin: 4px -4px; background: hsl(var(--muted)); }
 .lbt-rh-field { padding: .3rem .5rem; }
 .lbt-rh-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .lbt-rh-unit { display: inline-flex; align-items: center; gap: .25rem; flex-shrink: 0; font-size: .75rem; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
-.lbt-rh-input { width: 4.75rem; height: 1.75rem; padding: 0 .5rem; border: 1px solid hsl(var(--input, var(--border))); border-radius: calc(var(--radius, .5rem) - 4px); background: hsl(var(--background)); color: hsl(var(--foreground)); font: inherit; font-size: .875rem; text-align: right; font-variant-numeric: tabular-nums; }
+.lbt-rh-input { width: 4.75rem; height: 1.75rem; padding: 0 .5rem; border: 1px solid hsl(var(--input, var(--border))); border-radius: calc(var(--radius, .5rem) - 4px); background: hsl(var(--input-background, var(--card))); color: hsl(var(--foreground)); font: inherit; font-size: .875rem; text-align: right; font-variant-numeric: tabular-nums; }
 .lbt-rh-input:focus { outline: 2px solid hsl(var(--ring, var(--primary)) / .5); outline-offset: 1px; }
 .lbt-rh-hint { margin: .15rem 0 0; font-size: .75rem; line-height: 1.3; color: hsl(var(--muted-foreground)); }
 .lbt-rh-seg { display: flex; gap: 4px; padding: 0 .5rem .25rem; }

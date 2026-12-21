@@ -1,6 +1,6 @@
 # Toolkit for Liquid Budget (Unofficial)
 
-A browser extension that adds pages, widgets and small tweaks to the [Liquid Budget](https://www.liquidbudget.com) web app: a **Pacing** page for the current month, a **FIRE Forecast** page that works out both when you can afford to stop working and when you can actually reach the money, a **Goals** page, **Days of Buffer** and **Retirement Horizon** widgets, a **Cash Flow** chart in Reports, extra color themes and more. Every feature has its own on/off switch in the toolbar popup.
+A browser extension that adds pages, widgets and small tweaks to the [Liquid Budget](https://www.liquidbudget.com) web app: a **Pacing** page for the current month, a **FIRE Forecast** page that works out both when you can afford to stop working and when you can actually reach the money, a **Monte Carlo** page that runs the same plan through real market history, a **Goals** page, **Days of Buffer** and **Retirement Horizon** widgets, a **Cash Flow** chart in Reports and more. Every feature has its own on/off switch in the toolbar popup.
 
 > [!NOTE]
 > **Unofficial.** This project is not made, endorsed or supported by Liquid Budget. It only reads your data. It never changes your budget, and it only talks to liquidbudget.com.
@@ -24,9 +24,9 @@ A browser extension that adds pages, widgets and small tweaks to the [Liquid Bud
 </tr>
 </table>
 
-<sub>All screenshots use a made-up demo budget (mid-November), shown with the Toolkit's Sunset theme unless noted.</sub>
+<sub>All screenshots use a made-up demo budget (mid-November).</sub>
 
-**Contents:** [Pacing](#pacing) · [FIRE Forecast](#fire-forecast) · [When can you stop working?](#when-can-you-stop-working) · [Monte Carlo](#monte-carlo) · [Goals](#goals) · [Right-panel widgets](#right-panel-widgets) · [Reports](#reports) · [Themes and display](#themes-and-display) · [Install](#install) · [API token](#setup-developer-api-token) · [Settings across computers](#settings-across-computers) · [Privacy](#privacy) · [How the numbers work](#how-the-numbers-work) · [Development](#development) · [Changelog](CHANGELOG.md)
+**Contents:** [Pacing](#pacing) · [FIRE Forecast](#fire-forecast) · [When can you stop working?](#when-can-you-stop-working) · [Monte Carlo](#monte-carlo) · [Goals](#goals) · [Right-panel widgets](#right-panel-widgets) · [Reports](#reports) · [Display](#display) · [Install](#install) · [API token](#setup-developer-api-token) · [Settings across computers](#settings-across-computers) · [Privacy](#privacy) · [How the numbers work](#how-the-numbers-work) · [Development](#development) · [Changelog](CHANGELOG.md)
 
 ## Pacing
 
@@ -47,20 +47,30 @@ A left-menu page (after Projections) about the current month: how your spending 
 
 The running total of bucket spending for each day of the month. The shaded band is your usual range from the last 6 months, the grey line is last month, and the dashed line is the projection to month end. Scheduled transactions appear as circles on the day they're dated. In the projection, buckets you spend from often (groceries, dining) are carried forward from how this month is running against the same point in the last 6 months, while bills and one-offs only count what's scheduled.
 
-### Running out
+### Needs attention, and Spending vs usual
 
-![Running out: buckets projected to drop below $0 before month end](docs/screenshots/pacing-running-out.png)
+![Spending vs usual: how this month compares with the same point in past months](docs/screenshots/pacing-vs-usual.png)
 
-Buckets projected to drop below $0 before the month ends, most urgent first. For each one you see:
+Two cards, split by how much is actually known.
 
-- the balance now, what's scheduled, and what the rest of the month is likely to add
-- where it ends the month, and the day it runs out
-- how this month compares with the usual, and how often it ran out in the last 3 months
-- a reason in plain words, such as "Already overspent · Faster than usual", or "Heading for $612 this month · Runs short most months: assign more?" for a bucket that ran out 3 of the last 3 months
+**Needs attention** holds only facts — no projections at all:
 
-**How the projection handles the start of a month.** A straight line through today is a bad guess on the 2nd: one grocery run and a dinner out turn into a $2,400 month, and the card panics about buckets that are perfectly fine. Instead, each bucket is measured against the same point in its own last 6 months — spent so far ÷ usually spent by this day — and that ratio is shrunk back toward a normal month by how little of the month has actually happened. A week of the current month carries the same weight as the bucket's history, so the 2nd leans on the history, the 25th leans on this month, and by month end the projection has converged on what really happened.
+- a bucket already below $0
+- a bucket that transactions *already dated this month* take below $0, with the payee, the amount and the day it lands
 
-The alarm follows the same idea. Already overspent, and sunk by a scheduled transaction, are facts, and they show from day one. A run-out predicted from spending pace alone is an inference, so it's held back for the first week and the bucket is listed under **Running hot** at the foot of the card instead — the signal without the false alarm.
+**Spending vs usual** is the main event: how this month is running against the bucket's own past, furthest from usual first.
+
+- spent so far, and what is usually gone by this day
+- how far off that is, and a plain verdict — **ahead**, **on pace** or **behind**
+- a projected month total, for buckets whose spending is spread out enough to support one
+- how many of the last 3 months the bucket ended at or below $0
+
+**Spending pace never produces a run-out date.** A month that hasn't happened is a comparison, not a warning, and treating it as one is what made this card cry wolf.
+
+**A bucket is only projected forward when its history can carry a projection.** The test is the share of a month's spending that has normally landed by today, measured against the share an evenly spread month would show. Groceries score around 1.2 and work travel 0.7; a gift bucket that sits untouched until the last week scores 0.01. Anything under a quarter of the expected share makes no claim about the month at all — it's compared with its whole usual month instead, and shows **the range its months actually ran**: *"$1,089 spent; the last 6 months ran $1 to $555."*
+
+> [!NOTE]
+> This gate exists because of a real failure. A gift bucket had gone $0, $0, $1, $2 and $555 by the 20th over six months — a median of one dollar — against $1,089 spent in December. Dividing by that median read as 1,089× the usual pace and projected a $134,000 month. Ratio estimators blow up wherever the denominator is small, and guarding only against a denominator of zero isn't enough. A cap of four times the usual now backs the gate up.
 
 ### Cash until next payday
 
@@ -304,21 +314,15 @@ Also on the budget screen:
 - **Cash Flow tab:** a Sankey chart of the month: income sources → Budget → categories → buckets. Pending and scheduled amounts are striped, and you can step between months.
 - **Include all transactions:** the Overview's Inflow and Outflow bars get a striped extension for this month's pending and scheduled transactions, and Monthly Net and the Liquid Budget total are updated to match.
 
-## Themes and display
+## Display
 
-<table>
-<tr>
-<td><img src="docs/screenshots/theme-beach.png" alt="Goals page with the Beach theme"></td>
-<td><img src="docs/screenshots/dark-mode.png" alt="FIRE Forecast with the Sunset theme in dark mode"></td>
-</tr>
-<tr>
-<td align="center"><sub>Beach</sub></td>
-<td align="center"><sub>Sunset, dark mode</sub></td>
-</tr>
-</table>
+<img src="docs/screenshots/dark-mode.png" alt="FIRE Forecast following the app's dark mode">
 
-- **Color themes:** Beach, Sunset and Tennessee palettes for the whole app, each with a light and a dark version that follow the app's light/dark switch. "App default" leaves Liquid Budget's own palette alone.
-  - **Tennessee** is built from the university's published brand values: Tennessee Orange `#FF8200` and Smokey Gray `#4B4B4B`, with Anthracite (PANTONE 447 C) as the dark ground and Lady Vol Blue (PANTONE Process Blue C) on the headline figures. Orange carries identity — selection, primary actions, the active tab and the warm tints under category rows — while Lady Vol Blue carries status, on the bucket bars, the Available pills and the headline figures. Light mode is white cards on warm paper with a Smokey-tinted sidebar; dark mode puts orange on Anthracite. UTK notes that orange "does not meet accessibility standards for typography on the web", so here it fills, selects and marks but never carries words, and anything sitting on it is dark. Colors only — no marks, wordmarks or endorsement.
+<sub>Every Toolkit page and widget is painted from Liquid Budget's own theme variables, so it follows whatever palette and light/dark mode the app is showing.</sub>
+
+> [!NOTE]
+> Liquid Budget now has a theme builder of its own, so the Toolkit's Beach, Sunset and Tennessee palettes were removed in 0.40.0 — two things writing palettes onto the same page was one too many. Build your own under **Theme Manager** in the left menu and the Toolkit will follow it.
+
 - **Compact left menu:** tighter rows from Budget to Recurring Transactions.
 - **Hide Net Worth:** hides the Net Worth card in the sidebar.
 - **Hide currency symbol:** shows amounts everywhere without the $ (or your budget's currency symbol).
@@ -362,7 +366,7 @@ The token is kept in this browser's extension storage (`chrome.storage.local`). 
 
 ## Settings across computers
 
-The manifest carries a `key`, so the extension gets the same ID wherever it's loaded unpacked. All feature settings live in `chrome.storage.sync` under that ID: switches, color theme, Days of Buffer, panel order, Pacing's category choice, FIRE Forecast assumptions and Goals. In Chrome, signed in with extension sync on, they travel between machines on their own. Brave doesn't sync extension data, so there the settings travel in a file instead.
+The manifest carries a `key`, so the extension gets the same ID wherever it's loaded unpacked. All feature settings live in `chrome.storage.sync` under that ID: switches, Days of Buffer, panel order, Pacing's category choice, FIRE Forecast and Monte Carlo assumptions, and Goals. In Chrome, signed in with extension sync on, they travel between machines on their own. Brave doesn't sync extension data, so there the settings travel in a file instead.
 
 **If the extension folder lives in a synced drive** (Google Drive, Dropbox, …) and is loaded unpacked from the same path on each computer, use **Settings → Save to the extension folder**. This writes `settings.json` next to `manifest.json`, and the drive carries it across. Each computer imports it the next time the extension starts there, which is the reload you already do after an update. A file is imported only once, so local changes made afterwards stay put until a newer file arrives. Save from one computer only, since the newest file replaces what the others have. **Read it now** imports without restarting the extension.
 
@@ -375,6 +379,7 @@ The manifest carries a `key`, so the extension gets the same ID wherever it's lo
 
 - The extension has no server, analytics or tracking. Your budget data stays in your browser.
 - Network requests go to `liquidbudget.com` (the app's own data and the Developer API). The popup also loads the Barlow Semi Condensed font from Google Fonts.
+- The Monte Carlo page's market history is bundled with the extension, not fetched. Nothing about your plan leaves the browser to be simulated, and the same settings give the same answer on any machine.
 - API responses are cached in `chrome.storage.local` with ETags to keep requests light. Feature settings are stored in `chrome.storage.sync`.
 - Permissions: `storage`, plus host access to `https://*.liquidbudget.com/*`.
 
@@ -413,18 +418,24 @@ lib/                 Pure math, shared by the content scripts and the tests
   cashflow-math.js     Cash Flow Sankey data
   cash-math.js         Cash through next payday
   fire-math.js         FIRE Forecast, Retirement Horizon, Goals and the stop-working scan
-  themes.js            Beach and Sunset palettes
-*-ui.js              Content scripts, one per feature (fire-ui.js: FIRE Forecast + Goals pages)
+  montecarlo-math.js   Bootstrap and historical-cycle simulation, and the spending solver
+  market-history.js    Bundled annual stock, bond, bill and CPI returns, 1928 onwards
+*-ui.js              Content scripts, one per feature (fire-ui.js: FIRE Forecast, Monte Carlo and Goals)
 pacing.css           Styles for the widgets and the Pacing page
-fire.css             Styles for the FIRE Forecast and Goals pages
+fire.css             Styles for the FIRE Forecast, Monte Carlo and Goals pages
 popup.html           Toolbar popup (feature switches)
 options.html/.js     Settings page (shared with the popup)
 icons/               Extension icons
 tests/               Node tests for lib/
-  goals.test.js        Goal projections, archived buckets, what to put in
-  quickassign.test.js  What a month's quick assign goals ask for
-  stop-working.test.js Access tiers, the rule of 55, tax gross-up, health premiums
-  age-of-money.test.js The average age of the money you hold
+  goals.test.js            Goal projections, archived buckets, what to put in
+  quickassign.test.js      What a month's quick assign goals ask for
+  stop-working.test.js     Access tiers, the rule of 55, tax gross-up, health premiums
+  saving-mix.test.js       Where each month's saving lands, and what that does to the date
+  age-of-money.test.js     The average age of the money you hold
+  pacing-projection.test.js Month-end projection, the lumpiness gate and the cap
+  running-out.test.js      What earns an alarm, and what is only a comparison
+  market-history.test.js   The bundled table against its published aggregates
+  montecarlo.test.js       Sampling, the tier drawdown, and the spending solver
 docs/screenshots/    README screenshots (demo budget, made-up numbers)
 ```
 
@@ -450,4 +461,4 @@ This is a personal project, provided as is. The projections (Pacing, quick assig
 
 ## License
 
-MIT license
+No license has been chosen yet.

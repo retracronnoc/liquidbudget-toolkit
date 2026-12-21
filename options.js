@@ -2,7 +2,6 @@
 // chrome.storage.sync; the API token stays in chrome.storage.local (not synced).
 const DEFAULTS = {
   thickMonthDividers: true,
-  colorTheme: 'app',
   forecastMenu: true, // "Show Pacing in the left menu" (key kept from Forecast)
   fireMenu: true, // "FIRE Forecast" page in the left menu
   goalsMenu: true, // "Goals" page in the left menu

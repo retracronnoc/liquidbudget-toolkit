@@ -259,7 +259,7 @@
     const pct = pctText(f.pct);
     if (pct) {
       const tag = el('span', 'shrink-0 tabular-nums', `(${pct})`);
-      if (f.pct >= 0.9995) tag.style.color = 'hsl(var(--success))';
+      if (f.pct >= 0.9995) tag.style.color = 'hsl(var(--lbt-good))';
       head.append(tag);
     }
     box.append(head);
@@ -300,7 +300,7 @@
     const pct = f && pctText(f.pct);
     if (pct) {
       const tag = el('span', 'shrink-0 tabular-nums', `(${pct})`);
-      if (f.pct >= 0.9995) tag.style.color = 'hsl(var(--success))';
+      if (f.pct >= 0.9995) tag.style.color = 'hsl(var(--lbt-good))';
       row.append(tag);
       row.title = `${fmt(f.funded)} of ${fmt(f.need)} needed to fully fund ${l.label}'s quick assign goals (${pct})`;
     }

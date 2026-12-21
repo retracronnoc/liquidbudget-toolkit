@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.40.2 — 2026-12-21
+
+### Fixed
+- **"How this works" at the foot of the Pacing page was showing its own bold tags as text.** The note read `...only count what's scheduled. <b>Needs attention</b> holds only facts...` on screen. Mine, from 0.39.0: when the card was split in two I added bold run-ins to the explanation, but that paragraph is built by `h()`, which appends a plain string as a text node rather than parsing it — the right default, since nothing the Toolkit renders should be able to inject markup, but it means a tag inside a string reaches the screen as a tag.
+- Emphasis in that note is now written as `**this**` and turned into real elements by a small `rich()` helper, so the prose stays one readable string and markup cannot leak into it again. An unmatched `**` passes through as ordinary text.
+- Checked every other string in every widget for the same mistake: this note was the only one.
+
+## 0.40.1 — 2026-12-21
+
+### Fixed: the Calm pill, and everything else that was painting nothing
+- **0.40.0 fixed the wrong half of this.** The buttons were a contrast problem; the pills were an existence problem, and they needed different fixes.
+- **Liquid Budget's theme builder has no `--success` token at all** — positive money is `--inflow` there — and its subtle surfaces are `--destructive-subtle` / `--warning-subtle`, not `*-content`. `--card-foreground` and `--popover-foreground` are gone too.
+- **A `var()` that resolves to nothing makes the whole declaration invalid at computed-value time.** It does not fall back to the property's normal default, so `background: hsl(var(--success))` did not render a default background — it rendered *no* background. That is why the **Calm** verdict pill, the **Covered** pill, the on-track meter, the positive amount chips and the "fully funded" marks vanished completely instead of merely looking wrong.
+- Every colour the Toolkit needs is now named once at `:root` with a chain — the old variable, then the app's current token, then a literal:
+  `--lbt-good: var(--success, var(--inflow, 160 60% 36%))`, plus `--lbt-good-fg`, `--lbt-good-text`, `--lbt-card-fg` and `--lbt-popover-fg`. The literal at the end means no Toolkit declaration can resolve to nothing again, whatever the app renames next.
+- 31 references rewritten across `pacing.css`, `fire.css` and `future-ui.js`. The FIRE page was less visibly broken only because its rules already carried a `var(--success, var(--primary))` fallback — ugly, but visible; those now take the same chain.
+- Swept all 34 host variables the Toolkit reads: every one now either exists or ends in a literal.
+
+## 0.40.0 — 2026-12-21
+
+### Removed: the Toolkit's color themes
+- **Beach, Sunset and Tennessee are gone**, along with the "Color theme" picker in the popup and the options page. Liquid Budget shipped a theme builder of its own, and two systems writing palettes onto the same page is one too many — the app's own builder does it properly, with every token exposed and a share link. `lib/themes.js` and `theme-ui.js` are deleted, which also removes the MutationObserver that used to reassert the Toolkit palette whenever the page rewrote its variables.
+- The Toolkit now simply follows whatever palette the app has, in light and dark, as it always did under "App default". A stored `colorTheme` value is inert and harmless.
+
+### Fixed: controls that vanished on a card
+- **Buttons, chips and pills on the Pacing and FIRE pages were filling with the PAGE background while sitting on a CARD.** In most themes the card is the lighter surface, so the two land a per cent or two apart and the control disappears. On Liquid Budget's own Sunset the Pacing buttons were rgb(246,241,234) on a rgb(252,251,247) card — a contrast of **1.05**, leaving nothing but a hairline border to say a button was there.
+- Buttons and segmented controls now fill with `--secondary` and take `--secondary-foreground`, which is the app's own "surface with text on it" pair, so the label is guaranteed legible and the fill is a cooler hue than the warm card. On Sunset that is 1.29 against the card with 8.21 for the label, against 1.05 and a hairline before.
+- Pills, filter chips and inset panels take `--muted`; inputs take `--input-background`, which is the token meant for them, falling back to `--card`.
+- This affected the FIRE Forecast page too, not just Pacing — same defect, ten rules across both stylesheets.
+
+## 0.39.0 — 2026-12-20
+
+### Pacing: "Running out" becomes "Spending vs usual"
+- **Fixed: a one-dollar denominator projected a $134,000 December.** The month-end estimate divided what has been spent by what is usually spent by the same day. Giving Gone Wild had gone $0, $0, $1, $2 and $555 by the 20th over six months — a median of **one dollar** — against $1,089 spent this December. That reads as 1,089× the usual pace, which applied to a $181 usual month gave $134,033 and a month-end of −$137K. The 0.36.0 guard only caught a denominator of exactly zero; a dollar sailed through it. Ratio estimators are unstable wherever the bottom number is small, and that case was never defended.
+- **A bucket is now only projected forward when its history can support one.** The test is the share of a month's spending that has normally landed by today, against the share an evenly spread month would show. Groceries score 1.23, work travel 0.71, and the gift bucket 0.01 — two orders of magnitude of separation, so the gate at 0.25 is nowhere near a real bucket. Anything that fails it makes no claim about the month at all.
+- **No month may claim more than four times the usual**, even past the gate. A projection in a budget tool should not be able to run away.
+- **Spending pace no longer produces a run-out date.** That was the card drifting from what it was for. A month that hasn't happened is a comparison, not a warning.
+
+### The card is now two
+- **Needs attention** holds only facts: a bucket already below $0, or one that transactions *already dated this month* take below $0, on the day they land. Nothing in it is a projection.
+- **Spending vs usual** is the rest, and the point of the thing: spent so far, what is usual by this day, how far off that is, and a plain verdict — ahead, on pace, behind — furthest from usual first. Steady buckets are compared with the same day in past months and still get a projected month total. Bursty ones — gifts, travel, an annual fee — are compared with their whole usual month and show **the range their months actually ran** ("$1,089 spent; the last 6 months ran $1 to $555") instead of a fabricated projection.
+- A bucket with nothing spent yet only appears when it is one you spend from steadily, where the silence means something.
+
 ## 0.38.0 — 2026-12-05
 
 ### New: a Monte Carlo page
