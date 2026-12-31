@@ -153,3 +153,21 @@ test('a plan that cannot work at any spending says so instead of returning a num
   assert.equal(hopeless.feasible, false);
   assert.equal(hopeless.monthly, 0);
 });
+
+test('"ends with" works at any percentile, not only the ones the chart draws', () => {
+  // 0.40.2 only knew 10, 25, 50, 75 and 90; anything else solved to 0/mo.
+  const at = pct => MC.solveSpend(plan(), 25, true, { target: 'end', endAt: 0, pct, minRate: 0.5, paths: 400 }).monthly;
+  const p10 = at(10), p20 = at(20), p25 = at(25);
+  assert.ok(p10 > 0 && p10 <= p20 && p20 <= p25, `expected ${p10} <= ${p20} <= ${p25}`);
+});
+
+test('what limited the spending is named correctly', () => {
+  const solve = o => MC.solveSpend(plan(), 25, true, Object.assign({ target: 'end', endAt: 0, minRate: 0.5, paths: 400 }, o));
+  assert.equal(solve({ pct: 10 }).boundBy, 'end', 'at the 10th percentile about 90% survive, nowhere near the risk floor');
+  assert.equal(solve({ pct: 10, endAt: 1e6 }).boundBy, 'end');
+  // 0.40.2 weighed dollars against a share of paths, so a plan with a lot left over always read as "risk".
+  const rich = plan({ pots0: pots({ nf: 300e3, at: 1.5e6 }), baseM: 3000 });
+  assert.equal(MC.solveSpend(rich, 12, true, { target: 'end', endAt: 0, pct: 10, minRate: 0.5, paths: 400 }).boundBy, 'end');
+  assert.equal(solve({ pct: 50, endAt: 1e6 }).boundBy, 'end');
+  assert.equal(solve({ pct: 90 }).boundBy, 'risk', 'a lucky run can spend far more than half of all paths survive');
+});
