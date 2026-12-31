@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.40.3 — 2026-12-31
+
+### Fixed: FIRE Forecast
+- **The savings-rate table showed the same FI target at every savings rate.** It passed the new spending to the projection under a name the projection doesn't read, so only the saving changed and every FI date in the table except your current one was off. Spending less now lowers the target, as the note under the table always said.
+
+### Fixed: Monte Carlo
+- **With "The rule of 55 applies" unticked, the simulation could test an earlier date than the one FIRE Forecast shows.** It took the date that relies on the rule of 55, then ran it without the rule, which made the plan look far worse than it is. It now tests the date shown under "When can you stop working?".
+- **"What could you actually spend?" compared two different things.** The answer leaves out loan payments, which the simulation pays on top, but it was set against spending that includes them. Anyone with a mortgage was told to trim by about that much too much. Both sides now leave them out, and the page says so.
+- **"In which case" gave 0/mo for any percentile other than 10, 25, 50, 75 or 90.** Any percentile works now.
+- **"Limited by" could name the risk floor when your target balance was the real limit.** It compared dollars with a share of paths. It now checks which limit gives way first.
+- **It ran without an age, and without a leaving date.** With no Current age set it now asks for one, as it was meant to. When "When can you stop working?" finds no date, it says there is no plan to test instead of testing leaving today.
+- Two tests added, for the percentile and the limit.
+
 ## 0.40.2 — 2026-12-21
 
 ### Fixed

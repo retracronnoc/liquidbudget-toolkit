@@ -795,12 +795,14 @@
     // what goes in each month at once.
     const flow = m.spendFI + m.saving;                       // retirement spending + saving each month
     const r0 = flow > 0 ? m.saving / flow : 0;
+    // The projection takes spending without loan payments, which it follows separately until they end.
+    const loansM = m.debts.filter(d => d.inSpending).reduce((a, d) => a + (d.inSpendAvg || 0), 0);
     const cols = [];
     for (const d of [-0.1, -0.05, 0, 0.05, 0.1]) {
       const r = clamp(r0 + d, 0.02, 0.98);
       if (cols.some(c => Math.abs(c.r - r) < 0.004)) continue;
       const spendM = flow * (1 - r), savingM = flow * r;
-      cols.push({ r, spendM, savingM, p: m.project({ spendM, savingM }), now: Math.abs(d) < 1e-9 });
+      cols.push({ r, spendM, savingM, p: m.project({ baseM: Math.max(0, spendM - loansM), savingM }), now: Math.abs(d) < 1e-9 });
     }
     const basis = cols.find(c => c.now);
     const table = el('table', { class: 'lbr-table' });
@@ -1215,10 +1217,11 @@
     };
   }
 
-  /** The quit month the page simulates: whatever the deterministic scan chose. */
-  function mcQuit(m) {
-    const b = m.stop && m.stop.best;
-    return b ? b.q : 0;
+  /** The leaving date the page simulates: the one "When can you stop working?" shows, with or without
+   *  the rule of 55. Null without an age or when no date works, because then there is no plan to test. */
+  function mcStop(m, s) {
+    if (!m.age || !m.stop) return null;
+    return (s.rule55 !== false ? m.stop.best : m.stop.strict) || null;
   }
 
   /**
@@ -1227,7 +1230,9 @@
    * long to draw a chart nobody asked for yet would be rude.
    */
   function mcRun(m, s) {
-    const o = m.stop.input, useR55 = s.rule55 !== false, q = mcQuit(m);
+    const stop = mcStop(m, s);
+    if (!stop) return;
+    const o = m.stop.input, useR55 = s.rule55 !== false, q = stop.q;
     const opts = mcOpts(s);
     const horizonYears = Math.round((o.horizon + 1) / 12);
     state.mc = { status: 'running', step: 'Sampling market history…', pct: 0 };
@@ -1248,7 +1253,7 @@
         }));
       }],
     ];
-    state.mcOut = { q, useR55, opts, horizonYears, n: pre.paths.length, mode: pre.mode, short: pre.short, sig: mcSig(s) };
+    state.mcOut = { q, useR55, baseM: o.baseM, opts, horizonYears, n: pre.paths.length, mode: pre.mode, short: pre.short, sig: mcSig(s) };
     let i = 0;
     const tick = () => {
       if (state.lastPage !== 'monte') { state.mc = { status: 'idle' }; return; }
@@ -1371,11 +1376,12 @@
     if (!r) right.append(el('div', { class: 'lbr-empty', text: 'Run the simulation to see this.' }));
     else if (!r.feasible) right.append(el('div', { class: 'lbr-empty', html: `No level of spending reaches that bar from ${fmtMonthDate(dateAfterMonths(out.q))}. Leaving later, or spending less before you go, is what moves this.` }));
     else {
-      const delta = r.monthly - m.spendFI;
+      // The simulation pays loans and health cover on top of this figure, so compare it with spending that leaves them out too.
+      const delta = r.monthly - out.baseM;
       right.append(el('div', { class: 'lbr-big ' + (delta >= 0 ? 'green' : 'red'), text: money(r.monthly) + '/mo' }));
       right.append(el('div', { class: 'lbr-muted', html: delta >= 0
-        ? `<b class="lbr-fg">${money(Math.abs(delta))}/mo more</b> than the ${money(m.spendFI)} you spend now — about ${money(Math.abs(delta) * 12)} a year of headroom.`
-        : `<b class="lbr-fg">${money(Math.abs(delta))}/mo less</b> than the ${money(m.spendFI)} you spend now. This plan is asking you to trim.` }));
+        ? `<b class="lbr-fg">${money(Math.abs(delta))}/mo more</b> than the ${money(out.baseM)} you spend now — about ${money(Math.abs(delta) * 12)} a year of headroom. Loan payments and health cover are paid on top of both.`
+        : `<b class="lbr-fg">${money(Math.abs(delta))}/mo less</b> than the ${money(out.baseM)} you spend now. This plan is asking you to trim. Loan payments and health cover are paid on top of both.` }));
       const st = el('div', { class: 'lbr-stats' });
       st.append(stat('Survives', mcPctText(r.rate), 'of the histories tested', mcTone(r.rate)));
       st.append(stat('Median left at 100', compact(Math.max(0, r.end.p50))));
@@ -1431,11 +1437,12 @@
 
   function renderMontePage(root) {
     const s = state.settings;
+    const canRun = !!state.model && !!mcStop(state.model, s);
     const header = el('div', { class: 'lbr-header' }, [
       el('h1', { text: 'Monte Carlo' }),
       el('div', { class: 'lbr-header-right' }, [
         el('button', { class: 'lbr-btn', text: 'Assumptions', onclick: () => { globalThis.__lbrOpenAssumptions = true; location.hash = PAGES.fire.hash; route(); } }),
-        el('button', { class: 'lbr-btn primary', html: (state.mc && state.mc.status === 'running' ? '<span class="lbr-spin"></span>' : '') + 'Run simulation', onclick: () => { if (state.model && (!state.mc || state.mc.status !== 'running')) mcRun(state.model, state.settings); } }),
+        el('button', { class: 'lbr-btn primary', disabled: canRun ? null : '', html: (state.mc && state.mc.status === 'running' ? '<span class="lbr-spin"></span>' : '') + 'Run simulation', onclick: () => { if (state.model && (!state.mc || state.mc.status !== 'running')) mcRun(state.model, state.settings); } }),
       ])
     ]);
     const scroll = el('div', { class: 'lbr-scroll' });
@@ -1446,7 +1453,8 @@
     const m = state.model;
     if (!m) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: '<span class="lbr-spin"></span>Loading your budget…' }))); return scroll; }
     if (!MC || !MKT) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', text: 'The simulation engine did not load. Reload the page.' }))); return scroll; }
-    if (!m.stop || !m.stop.input) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: 'Set your <b>Current age</b> under Assumptions on the FIRE Forecast page — without it there is no horizon to simulate over.' }))); return scroll; }
+    if (!m.age) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: 'Set your <b>Current age</b> under Assumptions on the FIRE Forecast page — without it there is no horizon to simulate over.' }))); return scroll; }
+    if (!mcStop(m, s)) { content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', html: `The FIRE Forecast page finds no date in the next ${Math.round(m.stop.cap / 12)} years when you could stop working, so there is no plan to test yet. Spending less or saving more, under Assumptions, is what moves this.` }))); return scroll; }
 
     const mc = state.mc || { status: 'idle' };
     if (mc.status === 'error') content.append(el('div', { class: 'lbr-card' }, el('div', { class: 'lbr-empty', text: 'The simulation stopped: ' + mc.error })));
